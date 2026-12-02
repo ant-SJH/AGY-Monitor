@@ -1,6 +1,6 @@
 {
   "name": "agy-monitor-panel",
-  "version": "1.2.8-team.2",
+  "version": "1.2.8-team.3",
   "private": true,
   "type": "module",
   "description": "Sidecar backend and web UI for AGY Monitor.",

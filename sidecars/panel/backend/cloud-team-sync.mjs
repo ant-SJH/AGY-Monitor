@@ -162,24 +162,67 @@ export function parseMacScutilProxyOutput(rawText) {
   return '';
 }
 
-async function fetchViaHttpProxy(targetUrlStr, proxyUrlStr, opts = {}) {
+function buildProxyResponse(status, resHeaders, rawBuf) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: resHeaders || {},
+    arrayBuffer: async () =>
+      rawBuf.buffer.slice(rawBuf.byteOffset, rawBuf.byteOffset + rawBuf.byteLength),
+    text: async () => rawBuf.toString('utf8'),
+    json: async () => JSON.parse(rawBuf.toString('utf8') || '{}'),
+  };
+}
+
+function maybeFollowProxyRedirect(targetUrl, status, resHeaders, method, opts, redirectDepth) {
+  const isRedirect =
+    status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+  const location = resHeaders?.location ? String(resHeaders.location).trim() : '';
+  if (!isRedirect || !location || opts.redirect === 'error' || opts.redirect === 'manual' || redirectDepth >= 5) {
+    return null;
+  }
+  const nextUrl = new URL(location, targetUrl.toString()).toString();
+  const nextMethod = status === 301 || status === 302 || status === 303 ? 'GET' : method;
+  const nextHeaders = { ...(opts.headers || {}) };
+  if (nextMethod === 'GET') {
+    delete nextHeaders['Content-Length'];
+    delete nextHeaders['content-length'];
+    delete nextHeaders['Content-Type'];
+    delete nextHeaders['content-type'];
+  }
+  if (new URL(nextUrl).origin !== targetUrl.origin) {
+    delete nextHeaders.Authorization;
+    delete nextHeaders.authorization;
+  }
+  const nextOpts = {
+    ...opts,
+    method: nextMethod,
+    headers: nextHeaders,
+    body: nextMethod === 'GET' ? undefined : opts.body,
+  };
+  return proxyAwareFetch(nextUrl, nextOpts, redirectDepth + 1);
+}
+
+async function fetchViaHttpProxy(targetUrlStr, proxyUrlStr, opts = {}, redirectDepth = 0) {
   const target = new URL(targetUrlStr);
   const proxy = new URL(proxyUrlStr);
   if (proxy.protocol !== 'http:') {
     return fetch(targetUrlStr, opts);
   }
-  const [{ request: httpRequest }, { request: httpsRequest }, { connect: tlsConnect }] = await Promise.all([
+  const [{ request: httpRequest }, { request: httpsRequest }] = await Promise.all([
     import('node:http'),
     import('node:https'),
-    import('node:tls'),
   ]);
   const method = String(opts.method || 'GET').toUpperCase();
   const headers = { ...(opts.headers || {}) };
+  if (!headers['User-Agent'] && !headers['user-agent']) {
+    headers['User-Agent'] = 'agy-monitor';
+  }
   const bodyBuf = opts.body !== undefined && opts.body !== null ? Buffer.from(String(opts.body), 'utf8') : null;
   if (bodyBuf && !headers['Content-Length'] && !headers['content-length']) {
     headers['Content-Length'] = String(bodyBuf.length);
   }
-  const timeoutMs = 15_000;
+  const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 15_000;
   const proxyPort = Number(proxy.port || 80);
   const proxyAuth =
     proxy.username || proxy.password
@@ -202,17 +245,17 @@ async function fetchViaHttpProxy(targetUrlStr, proxyUrlStr, opts = {}) {
           timeout: timeoutMs,
         },
         (res) => {
+          const status = Number(res.statusCode || 0);
+          const redirected = maybeFollowProxyRedirect(target, status, res.headers, method, opts, redirectDepth);
+          if (redirected) {
+            res.resume();
+            resolve(redirected);
+            return;
+          }
           const chunks = [];
           res.on('data', (c) => chunks.push(c));
           res.on('end', () => {
-            const rawText = Buffer.concat(chunks).toString('utf8');
-            const status = Number(res.statusCode || 0);
-            resolve({
-              ok: status >= 200 && status < 300,
-              status,
-              text: async () => rawText,
-              json: async () => JSON.parse(rawText || '{}'),
-            });
+            resolve(buildProxyResponse(status, res.headers, Buffer.concat(chunks)));
           });
           res.on('error', reject);
         }
@@ -252,32 +295,30 @@ async function fetchViaHttpProxy(targetUrlStr, proxyUrlStr, opts = {}) {
   });
 
   return new Promise((resolve, reject) => {
-    const tlsSocket = tlsConnect({
-      socket,
-      servername: target.hostname,
-    });
     const req = httpsRequest(
       {
         hostname: target.hostname,
         port: targetPort,
+        servername: target.hostname,
         method,
         path: `${target.pathname}${target.search}`,
-        headers: { Host: target.host, ...headers },
-        createConnection: () => tlsSocket,
+        headers: { Host: target.host, Connection: 'close', ...headers },
+        socket,
+        agent: false,
         timeout: timeoutMs,
       },
       (res) => {
+        const status = Number(res.statusCode || 0);
+        const redirected = maybeFollowProxyRedirect(target, status, res.headers, method, opts, redirectDepth);
+        if (redirected) {
+          res.resume();
+          resolve(redirected);
+          return;
+        }
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('end', () => {
-          const rawText = Buffer.concat(chunks).toString('utf8');
-          const status = Number(res.statusCode || 0);
-          resolve({
-            ok: status >= 200 && status < 300,
-            status,
-            text: async () => rawText,
-            json: async () => JSON.parse(rawText || '{}'),
-          });
+          resolve(buildProxyResponse(status, res.headers, Buffer.concat(chunks)));
         });
         res.on('error', reject);
       }
@@ -289,11 +330,14 @@ async function fetchViaHttpProxy(targetUrlStr, proxyUrlStr, opts = {}) {
   });
 }
 
-export async function proxyAwareFetch(urlStr, opts = {}) {
+export async function proxyAwareFetch(urlStr, opts = {}, redirectDepth = 0) {
+  if (process?.env?.ANTIGRAVITY_LS_ADDRESS === 'test.invalid') {
+    return fetch(urlStr, opts);
+  }
   const proxyUrl = await resolveOutboundProxyUrl(urlStr);
   if (proxyUrl) {
     try {
-      return await fetchViaHttpProxy(urlStr, proxyUrl, opts);
+      return await fetchViaHttpProxy(urlStr, proxyUrl, opts, redirectDepth);
     } catch {
       // Fallback to direct fetch if proxy fails
     }

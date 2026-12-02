@@ -12,6 +12,7 @@ import {
   observeRuntimeAccountEmail,
   parseInviteLink,
   parseMacScutilProxyOutput,
+  proxyAwareFetch,
   resolveCanonicalUploadModelId,
   setCloudTeamStoragePathsForTest,
   syncCloudTeamNow,
@@ -231,4 +232,56 @@ test('cloud-team-sync uploads only bound email steps, skips other accounts, and 
   const unbindRes = unbindCloudTeam();
   assert.equal(unbindRes.ok, true);
   assert.equal(unbindRes.status.bound, false);
+});
+
+test('proxyAwareFetch follows 302 redirects through HTTP proxy and preserves binary arrayBuffer', async () => {
+  const { createServer } = await import('node:http');
+  const seenUrls = [];
+  const fakeZip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x01, 0x02, 0xff, 0xfe]);
+  const proxyServer = createServer((req, res) => {
+    seenUrls.push(req.url);
+    if (req.url === 'http://example.test/releases/latest/download/agy-monitor.zip') {
+      res.writeHead(302, { Location: 'http://cdn.example.test/assets/agy-monitor.zip' });
+      res.end();
+      return;
+    }
+    if (req.url === 'http://cdn.example.test/assets/agy-monitor.zip') {
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': String(fakeZip.length) });
+      res.end(fakeZip);
+      return;
+    }
+    res.writeHead(404);
+    res.end('not found');
+  });
+
+  await new Promise((resolve) => proxyServer.listen(0, '127.0.0.1', resolve));
+  const { port } = proxyServer.address();
+  const prevHttpProxy = process.env.HTTP_PROXY;
+  const prevNoProxy = process.env.NO_PROXY;
+  const prevLsAddr = process.env.ANTIGRAVITY_LS_ADDRESS;
+  delete process.env.NO_PROXY;
+  delete process.env.ANTIGRAVITY_LS_ADDRESS;
+  process.env.HTTP_PROXY = `http://127.0.0.1:${port}`;
+  try {
+    const res = await proxyAwareFetch('http://example.test/releases/latest/download/agy-monitor.zip', {
+      method: 'GET',
+      timeoutMs: 5000,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.status, 200);
+    const got = Buffer.from(await res.arrayBuffer());
+    assert.deepEqual(got, fakeZip);
+    assert.deepEqual(seenUrls, [
+      'http://example.test/releases/latest/download/agy-monitor.zip',
+      'http://cdn.example.test/assets/agy-monitor.zip',
+    ]);
+  } finally {
+    if (prevHttpProxy === undefined) delete process.env.HTTP_PROXY;
+    else process.env.HTTP_PROXY = prevHttpProxy;
+    if (prevNoProxy === undefined) delete process.env.NO_PROXY;
+    else process.env.NO_PROXY = prevNoProxy;
+    if (prevLsAddr === undefined) delete process.env.ANTIGRAVITY_LS_ADDRESS;
+    else process.env.ANTIGRAVITY_LS_ADDRESS = prevLsAddr;
+    await new Promise((resolve) => proxyServer.close(resolve));
+  }
 });

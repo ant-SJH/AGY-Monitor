@@ -43,6 +43,7 @@ import {
   pluginUpdateState,
   saveJson,
 } from './config.mjs';
+import { proxyAwareFetch } from './cloud-team-sync.mjs';
 import {
   compareSemver,
   getCloudStatus,
@@ -517,9 +518,10 @@ export async function performPluginUpdate({ onRestart } = {}) {
         const backupDir = join(stagingDir, 'backup');
         try {
           mkdirSync(extractDir, { recursive: true });
-          const res = await fetch(zipUrl, {
+          const res = await proxyAwareFetch(zipUrl, {
             method: 'GET',
-            signal: AbortSignal.timeout(25000),
+            timeoutMs: 30000,
+            signal: AbortSignal.timeout(30000),
           });
           if (!res.ok) {
             throw new Error(`下载更新包失败 (HTTP ${res.status})`);
@@ -689,13 +691,14 @@ export async function syncCloudCatalog({ force = false, urls = CLOUD_CATALOG_URL
         try {
           const sep = url.includes('?') ? '&' : '?';
           const reqUrl = force ? `${url}${sep}_t=${Date.now()}` : url;
-          const res = await fetch(reqUrl, {
+          const res = await proxyAwareFetch(reqUrl, {
             method: 'GET',
             headers: {
               Accept: 'application/json',
               'Cache-Control': 'no-cache',
             },
-            signal: AbortSignal.timeout(4500),
+            timeoutMs: 10000,
+            signal: AbortSignal.timeout(10000),
           });
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
