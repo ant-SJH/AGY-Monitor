@@ -26,6 +26,12 @@ export const BRIDGE_API_ROUTE_DEFS = Object.freeze([
   Object.freeze({ path: '/api/bridge/relaunch', method: 'POST', action: 'bridge_relaunch' }),
   Object.freeze({ path: '/api/export-file', method: 'POST', action: 'export_file' }),
   Object.freeze({ path: '/api/reveal-file', method: 'POST', action: 'reveal_file' }),
+  Object.freeze({ path: '/api/cloud-team/status', method: 'GET', action: 'cloud_team_status' }),
+  Object.freeze({ path: '/api/cloud-team/bind', method: 'POST', action: 'cloud_team_bind' }),
+  Object.freeze({ path: '/api/cloud-team/unbind', method: 'POST', action: 'cloud_team_unbind' }),
+  Object.freeze({ path: '/api/cloud-team/options', method: 'POST', action: 'cloud_team_options' }),
+  Object.freeze({ path: '/api/cloud-team/sync', method: 'POST', action: 'cloud_team_sync' }),
+  Object.freeze({ path: '/api/cloud-team/stats', method: 'POST', action: 'cloud_team_stats' }),
 ]);
 
 export const BRIDGE_API_PATHS = Object.freeze(BRIDGE_API_ROUTE_DEFS.map((r) => r.path));

@@ -63,6 +63,14 @@ import {
   ensureCliStatusLineConfigured,
   getCliStatusLineRuntimeStatus,
 } from './cli-statusline-config.mjs';
+import {
+  bindCloudTeamByInviteLink,
+  fetchCloudTeamStats,
+  getCloudTeamPublicStatus,
+  syncCloudTeamNow,
+  unbindCloudTeam,
+  updateCloudTeamOptions,
+} from './cloud-team-sync.mjs';
 
 export const bootBundleVersion = computeRuntimeCodeVersion();
 
@@ -591,6 +599,69 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
       return executeExportFileAction(data, opts);
     case 'reveal_file':
       return executeRevealFileAction(data, opts);
+    case 'cloud_team_status':
+      return {
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify({ ok: true, status: getCloudTeamPublicStatus() }),
+      };
+    case 'cloud_team_bind': {
+      const out = await bindCloudTeamByInviteLink(data?.inviteLink || data?.url || '', {
+        deviceLabel: data?.deviceLabel || '',
+      });
+      return {
+        status: out.ok ? 200 : 400,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify(out),
+      };
+    }
+    case 'cloud_team_unbind':
+      return {
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify(unbindCloudTeam()),
+      };
+    case 'cloud_team_options':
+      return {
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify(
+          updateCloudTeamOptions({
+            enabled: typeof data?.enabled === 'boolean' ? data.enabled : undefined,
+            deviceLabel: typeof data?.deviceLabel === 'string' ? data.deviceLabel : undefined,
+          })
+        ),
+      };
+    case 'cloud_team_sync': {
+      const out = await syncCloudTeamNow({
+        force: true,
+        backfillToday: Boolean(data?.backfillToday),
+        triggerRefreshFn: () => buildTelemetryPayload('', false, { range: 'today' }),
+      });
+      return {
+        status: out.ok ? 200 : 502,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify(out),
+      };
+    }
+    case 'cloud_team_stats': {
+      const out = await fetchCloudTeamStats({
+        range: data?.range || 'month',
+        tzOffsetMin: data?.tzOffsetMin,
+        force: Boolean(data?.force),
+      });
+      return {
+        status: out.ok ? 200 : out.unbound ? 400 : 502,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify(out),
+      };
+    }
     default:
       return {
         status: 404,

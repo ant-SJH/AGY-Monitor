@@ -44,6 +44,11 @@ import {
   formatUpstreamModelId,
 } from './model-pricing.mjs';
 import { getCloudStatus, getPricingPhaseEpoch, pricingCatalogRevision } from './pricing-catalog.mjs';
+import {
+  getCloudTeamPublicStatus,
+  observeLocalLedgerSnapshot,
+  observeRuntimeAccountEmail,
+} from './cloud-team-sync.mjs';
 import { getDefaultWindowBridgeStatus } from './window-bridge.mjs';
 import {
   aggregateConsumptionPresetBundle,
@@ -1566,7 +1571,14 @@ export async function buildTelemetryPayloadInternal(
         .catch(() => null);
     }
   }
-  // 仅读取静态模型配置列表用于占位符名称映射（绝不提取用户身份或订阅配额信息）
+  // 仅读取静态模型配置列表用于占位符名称映射（绝不提取用户身份或订阅配额信息到前端遥测）
+  if (!isRemote && userStatus?.email) {
+    try {
+      observeRuntimeAccountEmail(userStatus.email);
+    } catch {
+      // 忽略旁路邮箱哈希比对异常
+    }
+  }
   const clientConfigs = userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
   const { conversations, activeConvSummary, activeCascadeId } = await getTelemetrySources(
     requestedConvId,
@@ -1576,6 +1588,13 @@ export async function buildTelemetryPayloadInternal(
   const dynamicModelMap = buildDynamicModelMap(clientConfigs);
 
   const resolveStepModel = createStepModelResolver(dynamicModelMap);
+  if (!isRemote) {
+    try {
+      observeLocalLedgerSnapshot(cacheStore, resolveStepModel);
+    } catch {
+      // 忽略旁路车队账本扫描异常
+    }
+  }
 
   // 3. 计算当前活跃根会话及其子代理的步骤指标、10 通道上下文拆解与按模型汇总
   const knownUpstreamByModelKey = buildKnownUpstreamModelMap(cacheStore);
@@ -2017,6 +2036,7 @@ export async function buildTelemetryPayloadInternal(
       topWorkspaces: enrichTopWorkspaces(topWorkspaces, conversations),
     },
     modelBreakdown,
+    cloudTeam: getCloudTeamPublicStatus(),
   };
 
   const endpointSig = isRemote

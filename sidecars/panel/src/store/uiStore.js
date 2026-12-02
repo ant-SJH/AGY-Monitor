@@ -5,12 +5,16 @@
 import { createReactiveStore } from '../core/reactive.js';
 import { t } from '../i18n/index.js';
 
-export function getViewTabs() {
-  return [
+export function getViewTabs(includeTeam = false) {
+  const tabs = [
     { value: 'overview', label: t('nav.overview'), icon: 'pulse' },
     { value: 'consumption', label: t('nav.consumption'), icon: 'chart-bar' },
-    { value: 'settings', label: t('nav.settings'), icon: 'sliders' },
   ];
+  if (includeTeam) {
+    tabs.push({ value: 'team', label: t('nav.team'), icon: 'users' });
+  }
+  tabs.push({ value: 'settings', label: t('nav.settings'), icon: 'sliders' });
+  return tabs;
 }
 
 const STEPS_VIEW_MODE_STORAGE_KEY = 'agy.stepsViewMode';

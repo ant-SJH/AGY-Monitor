@@ -665,6 +665,7 @@ export function mountWindowOverlay() {
   function clearPopoverGeometry() {
     for (const prop of ['top', 'left', 'width', 'height', 'maxHeight']) popoverEl.style[prop] = '';
     popoverEl.style.removeProperty?.('--wm-popover-w');
+    popoverEl.style.removeProperty?.('--wm-popover-max-h');
     patchClasses(popoverEl, { 'is-above': false, 'is-instant': false });
   }
 
@@ -1400,12 +1401,15 @@ export function mountWindowOverlay() {
           const targetPopH = Math.min(620, maxPopH);
           popoverEl.style.height = '';
           popoverEl.style.maxHeight = `${targetPopH}px`;
+          popoverEl.style.setProperty?.('--wm-popover-max-h', `${targetPopH}px`);
           const actualPopH = Math.min(Number(popoverEl.offsetHeight) || targetPopH, targetPopH);
           top = Math.max(12, Math.round(bRect.top - actualPopH - 8));
         } else {
           popoverEl.style.height = '';
           top = Math.max(38, Math.min(vh - 140, Math.round(bRect.bottom + 6)));
-          popoverEl.style.maxHeight = `${Math.min(620, Math.max(240, vh - top - 12))}px`;
+          const downMaxH = Math.min(620, Math.max(240, vh - top - 12));
+          popoverEl.style.maxHeight = `${downMaxH}px`;
+          popoverEl.style.setProperty?.('--wm-popover-max-h', `${downMaxH}px`);
         }
         patchClasses(popoverEl, { 'is-above': openPopAbove });
         let left = Math.round(rightAnchorEdge - panelW);

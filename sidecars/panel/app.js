@@ -845,6 +845,12 @@ const BRIDGE_API_ROUTE_DEFS = Object.freeze([
   Object.freeze({ path: '/api/bridge/relaunch', method: 'POST', action: 'bridge_relaunch' }),
   Object.freeze({ path: '/api/export-file', method: 'POST', action: 'export_file' }),
   Object.freeze({ path: '/api/reveal-file', method: 'POST', action: 'reveal_file' }),
+  Object.freeze({ path: '/api/cloud-team/status', method: 'GET', action: 'cloud_team_status' }),
+  Object.freeze({ path: '/api/cloud-team/bind', method: 'POST', action: 'cloud_team_bind' }),
+  Object.freeze({ path: '/api/cloud-team/unbind', method: 'POST', action: 'cloud_team_unbind' }),
+  Object.freeze({ path: '/api/cloud-team/options', method: 'POST', action: 'cloud_team_options' }),
+  Object.freeze({ path: '/api/cloud-team/sync', method: 'POST', action: 'cloud_team_sync' }),
+  Object.freeze({ path: '/api/cloud-team/stats', method: 'POST', action: 'cloud_team_stats' }),
 ]);
 
 const BRIDGE_API_PATHS = Object.freeze(BRIDGE_API_ROUTE_DEFS.map((r) => r.path));
@@ -996,6 +1002,17 @@ const SVG_ICON_DEFS = Object.freeze({
   ],
   list: [
     { tag: 'path', attrs: { d: 'M2.5 4.2h11M2.5 8h11M2.5 11.8h11' } },
+  ],
+  users: [
+    { tag: 'circle', attrs: { cx: '6', cy: '5.3', r: '2.3' } },
+    { tag: 'path', attrs: { d: 'M1.8 13.2a4.2 4.2 0 0 1 8.4 0' } },
+    { tag: 'circle', attrs: { cx: '11.4', cy: '6.1', r: '1.7' } },
+    { tag: 'path', attrs: { d: 'M10.4 13.2h3.8a3 3 0 0 0-3-3' } },
+  ],
+  link: [
+    { tag: 'path', attrs: { d: 'M6.6 9.4l2.8-2.8' } },
+    { tag: 'path', attrs: { d: 'M8.7 11.1l-1.5 1.5a2.6 2.6 0 0 1-3.7-3.7L5 7.4' } },
+    { tag: 'path', attrs: { d: 'M7.3 4.9l1.5-1.5a2.6 2.6 0 0 1 3.7 3.7L11 8.6' } },
   ],
 });
 return { SVG_ICON_DEFS };
@@ -1800,6 +1817,66 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'ui.dt.nextMonth': '下个月',
   'ui.dt.hourMinute': '时 / 分',
   'ui.seg.defaultAria': '分段切换器',
+
+  // Team cloud sync & leaderboard
+  'nav.team': '车队',
+  'team.title': '车队用量',
+  'team.syncNow': '立即上传并刷新',
+  'team.range.aria': '车队统计周期',
+  'team.range.today': '今日',
+  'team.range.7d': '7天',
+  'team.range.month': '本月',
+  'team.range.cycle': '周期',
+  'team.range.all': '全部',
+  'team.kpi.totalCost': '车队加权费用',
+  'team.kpi.totalTokens': '车队总 Token',
+  'team.kpi.myShare': '我的占比',
+  'team.membersTitle': '成员消耗占比（点击展开模型）',
+  'team.multipliersTitle': '当前生效动态倍率',
+  'team.status.unbound': '未绑定',
+  'team.status.error': '同步异常',
+  'team.status.emailMismatch': '邮箱不匹配',
+  'team.status.paused': '已暂停',
+  'team.status.syncedTitle': '自动每 5 分钟同步一次绑定邮箱用量',
+  'team.sync.never': '待首次同步',
+  'team.sync.justNow': '刚刚同步',
+  'team.sync.minAgo': '{n} 分钟前',
+  'team.sync.hrAgo': '{n} 小时前',
+  'team.sync.dayAgo': '{n} 天前',
+  'team.toast.synced': '同步完成，本次上传 {n} 条新记录',
+  'team.err.syncFailed': '同步失败，请稍后重试',
+  'team.err.loadFailed': '加载车队统计失败',
+  'team.unboundHint': '尚未绑定车队邀请链接，请先前往偏好设置粘贴管理员发送的链接。',
+  'team.goBindBtn': '前往绑定',
+  'team.loading': '正在加载车队统计...',
+  'team.empty': '当前周期暂无成员消耗记录',
+  'team.callsCount': '{n} 次调用',
+  'team.onlineMeta': '{online}/{total} 在线',
+  'team.selfTag': '我',
+  'team.online': '在线',
+  'team.estSplit': '参考分摊',
+  'team.noModelUsage': '本周期暂无模型调用明细',
+
+  'settings.team.title': '车队云端统计',
+  'settings.team.inviteLabel': '车队邀请链接',
+  'settings.team.invitePlaceholder': '粘贴含 token 的完整邀请链接 (https://.../join?token=...)',
+  'settings.team.bindBtn': '绑定车队',
+  'settings.team.bindingBtn': '绑定中...',
+  'settings.team.unbindBtn': '解绑',
+  'settings.team.unbindConfirmBtn': '确认解绑？',
+  'settings.team.syncNowBtn': '立即同步',
+  'settings.team.backfillTodayBtn': '补传今日',
+  'settings.team.syncingBtn': '同步中...',
+  'settings.team.viewTeamBtn': '查看车队',
+  'settings.team.autoUploadLabel': '自动每 5 分钟上报',
+  'settings.team.unboundDesc': '粘贴管理员生成的专属邀请链接，绑定后将每 5 分钟自动上报绑定邮箱的用量（不上传任何对话正文或凭证）。',
+  'settings.team.boundSummary': '{team} · {nickname} ({email})',
+  'settings.team.matchedOk': '当前登录账号与绑定邮箱一致，自动上报中',
+  'settings.team.mismatchHint': '当前登录账号与绑定邮箱不一致，已自动跳过上报',
+  'settings.team.matchWaiting': '正在检测当前 Antigravity 登录账号...',
+  'settings.team.syncMeta': '最近同步：{time} · 待传 {pending} 条 · 累计 {total} 条',
+  'settings.team.bindOk': '已成功绑定车队：{team}',
+  'settings.team.unbindOk': '已解绑车队',
 });
 return { I18N_MESSAGES_ZH_CN };
 })();
@@ -2341,6 +2418,66 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'ui.dt.nextMonth': 'Next month',
   'ui.dt.hourMinute': 'Hr / Min',
   'ui.seg.defaultAria': 'Segmented switcher',
+
+  // Team cloud sync & leaderboard
+  'nav.team': 'Team',
+  'team.title': 'Team Usage',
+  'team.syncNow': 'Sync & refresh now',
+  'team.range.aria': 'Team stats range',
+  'team.range.today': 'Today',
+  'team.range.7d': '7d',
+  'team.range.month': 'Month',
+  'team.range.cycle': 'Cycle',
+  'team.range.all': 'All',
+  'team.kpi.totalCost': 'Weighted Cost',
+  'team.kpi.totalTokens': 'Team Tokens',
+  'team.kpi.myShare': 'My Share',
+  'team.membersTitle': 'Member Share (click for models)',
+  'team.multipliersTitle': 'Active Model Multipliers',
+  'team.status.unbound': 'Unbound',
+  'team.status.error': 'Sync Error',
+  'team.status.emailMismatch': 'Email Mismatch',
+  'team.status.paused': 'Paused',
+  'team.status.syncedTitle': 'Auto-syncs bound email usage every 5 minutes',
+  'team.sync.never': 'Pending sync',
+  'team.sync.justNow': 'Just synced',
+  'team.sync.minAgo': '{n}m ago',
+  'team.sync.hrAgo': '{n}h ago',
+  'team.sync.dayAgo': '{n}d ago',
+  'team.toast.synced': 'Synced {n} new step(s)',
+  'team.err.syncFailed': 'Sync failed, please try again',
+  'team.err.loadFailed': 'Failed to load team stats',
+  'team.unboundHint': 'Not bound to a team yet. Paste your invite link in Preferences to start.',
+  'team.goBindBtn': 'Go to Bind',
+  'team.loading': 'Loading team stats...',
+  'team.empty': 'No member usage recorded in this period',
+  'team.callsCount': '{n} calls',
+  'team.onlineMeta': '{online}/{total} online',
+  'team.selfTag': 'Me',
+  'team.online': 'Online',
+  'team.estSplit': 'Est. Split',
+  'team.noModelUsage': 'No model usage in this period',
+
+  'settings.team.title': 'Team Cloud Sync',
+  'settings.team.inviteLabel': 'Team Invite Link',
+  'settings.team.invitePlaceholder': 'Paste invite link with token (https://.../join?token=...)',
+  'settings.team.bindBtn': 'Bind Team',
+  'settings.team.bindingBtn': 'Binding...',
+  'settings.team.unbindBtn': 'Unbind',
+  'settings.team.unbindConfirmBtn': 'Confirm Unbind?',
+  'settings.team.syncNowBtn': 'Sync Now',
+  'settings.team.backfillTodayBtn': 'Backfill Today',
+  'settings.team.syncingBtn': 'Syncing...',
+  'settings.team.viewTeamBtn': 'View Team',
+  'settings.team.autoUploadLabel': 'Auto-upload every 5 min',
+  'settings.team.unboundDesc': 'Paste the invite link from your team admin. Only usage from your bound Google email is uploaded every 5 minutes (no prompts or credentials).',
+  'settings.team.boundSummary': '{team} · {nickname} ({email})',
+  'settings.team.matchedOk': 'Signed-in account matches bound email, auto-syncing',
+  'settings.team.mismatchHint': 'Signed-in account differs from bound email, upload paused',
+  'settings.team.matchWaiting': 'Detecting current Antigravity account...',
+  'settings.team.syncMeta': 'Last sync: {time} · Pending {pending} · Total {total}',
+  'settings.team.bindOk': 'Bound to team: {team}',
+  'settings.team.unbindOk': 'Unbound from team',
 });
 return { I18N_MESSAGES_EN_US };
 })();
@@ -7580,12 +7717,16 @@ const { getViewTabs, setStepsViewMode, uiStore, showUiToast, dismissUiToast, get
  */
 
 
-function getViewTabs() {
-  return [
+function getViewTabs(includeTeam = false) {
+  const tabs = [
     { value: 'overview', label: t('nav.overview'), icon: 'pulse' },
     { value: 'consumption', label: t('nav.consumption'), icon: 'chart-bar' },
-    { value: 'settings', label: t('nav.settings'), icon: 'sliders' },
   ];
+  if (includeTeam) {
+    tabs.push({ value: 'team', label: t('nav.team'), icon: 'users' });
+  }
+  tabs.push({ value: 'settings', label: t('nav.settings'), icon: 'sliders' });
+  return tabs;
 }
 
 const STEPS_VIEW_MODE_STORAGE_KEY = 'agy.stepsViewMode';
@@ -7912,7 +8053,7 @@ return { revealExportedFile, exportBinaryFileWithFeedback, copyTextWithFeedback 
 })();
 
 // --- src/store/telemetryStore.js ---
-const { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform } = (() => {
+const { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform } = (() => {
 /**
  * @fileoverview Reactive telemetry store with async non-overlapping poll scheduler
  * and granular slice updates.
@@ -9801,6 +9942,50 @@ async function triggerPluginUpdate() {
   return res;
 }
 
+async function bindCloudTeam(inviteLink) {
+  const res = await callSidecarApi('/api/cloud-team/bind', {
+    method: 'POST',
+    body: { inviteLink },
+  });
+  await fetchTelemetry({ force: true });
+  return res;
+}
+
+async function unbindCloudTeamClient() {
+  const res = await callSidecarApi('/api/cloud-team/unbind', {
+    method: 'POST',
+    body: {},
+  });
+  await fetchTelemetry({ force: true });
+  return res;
+}
+
+async function setCloudTeamEnabledClient(enabled) {
+  const res = await callSidecarApi('/api/cloud-team/options', {
+    method: 'POST',
+    body: { enabled: Boolean(enabled) },
+  });
+  await fetchTelemetry({ force: true });
+  return res;
+}
+
+async function syncCloudTeamNowClient({ backfillToday = false } = {}) {
+  const res = await callSidecarApi('/api/cloud-team/sync', {
+    method: 'POST',
+    body: { backfillToday: Boolean(backfillToday) },
+  });
+  await fetchTelemetry({ force: false });
+  return res;
+}
+
+async function fetchCloudTeamStatsClient({ range = 'month', force = false } = {}) {
+  const tzOffsetMin = -new Date().getTimezoneOffset();
+  return callSidecarApi('/api/cloud-team/stats', {
+    method: 'POST',
+    body: { range, tzOffsetMin, force: Boolean(force) },
+  });
+}
+
 function startAsyncTelemetryLoop(intervalMs = 2000) {
   stopAsyncTelemetryLoop();
   loopActive = true;
@@ -10041,7 +10226,7 @@ function isMacHostPlatform(telemetry) {
   }
   return false;
 }
-return { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
+return { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
 })();
 
 // --- src/components/ui/TopLongPillNav.js ---
@@ -10132,6 +10317,14 @@ const TopLongPillNav = defineComponent({
           entry = { btn, labelEl, badgeEl };
           tabButtons.set(item.value, entry);
           navEl.appendChild(btn);
+        }
+
+        const expectedSlot = navEl.children[index + 1] || null;
+        if (entry.btn !== expectedSlot) {
+          if (entry.btn.parentNode === navEl) {
+            navEl.removeChild(entry.btn);
+          }
+          navEl.insertBefore(entry.btn, navEl.children[index + 1] || null);
         }
 
         patchText(entry.labelEl, item.label);
@@ -23811,6 +24004,516 @@ const ConsumptionView = defineComponent({
 return { ConsumptionView };
 })();
 
+// --- src/views/TeamView.js ---
+const { TeamView } = (() => {
+/**
+ * @fileoverview Team Usage View (车队统计标签页).
+ * Displays member weighted costs, percentage share bar, online heartbeat,
+ * per-member expandable model group breakdown, and active dynamic multipliers
+ * inside the AGY Monitor popover, floating window, and sidebar.
+ */
+
+
+const TEAM_MEMBER_COLORS = Object.freeze([
+  'hsl(217 86% 56%)',
+  'hsl(152 68% 42%)',
+  'hsl(35 92% 50%)',
+  'hsl(265 76% 60%)',
+  'hsl(332 76% 56%)',
+  'hsl(192 84% 46%)',
+  'hsl(16 86% 56%)',
+  'hsl(84 64% 44%)',
+]);
+
+function getTeamRangeOptions() {
+  return [
+    { value: 'today', label: t('team.range.today') },
+    { value: '7d', label: t('team.range.7d') },
+    { value: 'month', label: t('team.range.month') },
+    { value: 'cycle', label: t('team.range.cycle') },
+    { value: 'all', label: t('team.range.all') },
+  ];
+}
+
+function fmtUsdCompact(v) {
+  const n = Number(v || 0);
+  if (!Number.isFinite(n) || n <= 0) return '$0.00';
+  if (n >= 100) return `$${n.toFixed(1)}`;
+  if (n >= 1) return `$${n.toFixed(2)}`;
+  if (n >= 0.01) return `$${n.toFixed(3)}`;
+  return `$${n.toFixed(4)}`;
+}
+
+function fmtRelativeShort(ms) {
+  if (!ms) return t('team.sync.never');
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return t('team.sync.justNow');
+  if (diffSec < 3600) return t('team.sync.minAgo', { n: Math.floor(diffSec / 60) });
+  if (diffSec < 86400) return t('team.sync.hrAgo', { n: Math.floor(diffSec / 3600) });
+  return t('team.sync.dayAgo', { n: Math.floor(diffSec / 86400) });
+}
+
+const TeamView = defineComponent({
+  name: 'TeamView',
+  setup({ onCleanup }) {
+    let viewScrollbar = null;
+    let selectedRange = 'month';
+    let isLoading = false;
+    let isSyncing = false;
+    let latestStats = null;
+    let latestError = '';
+    const expandedMemberIds = new Set();
+    let reqSeq = 0;
+
+    const refreshScroll = () => {
+      viewScrollbar?.refresh?.();
+    };
+
+    const teamTitleEl = h('span', { text: t('team.title') });
+    const statusDotEl = h('span', { className: 'team-status-dot' });
+    const statusTextEl = h('span', { text: '' });
+    const statusPillEl = h('span', { className: 'team-status-pill' }, [statusDotEl, statusTextEl]);
+
+    const syncNowBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'icon-btn',
+        title: t('team.syncNow'),
+        'aria-label': t('team.syncNow'),
+        onClick: async () => {
+          if (isSyncing) return;
+          isSyncing = true;
+          patchClasses(syncNowBtn, { 'is-spinning': true });
+          try {
+            const res = await syncCloudTeamNowClient();
+            if (res?.ok) {
+              showUiToast({
+                message: t('team.toast.synced', { n: Number(res.uploaded || 0) }),
+                tone: 'ok',
+                durationMs: 2600,
+              });
+            } else if (res?.error) {
+              showUiToast({ message: res.error, tone: 'warn', durationMs: 3600 });
+            }
+          } catch (err) {
+            showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3600 });
+          } finally {
+            isSyncing = false;
+            patchClasses(syncNowBtn, { 'is-spinning': false });
+            await loadTeamStats({ force: true });
+          }
+        },
+      },
+      [createSvgIcon('refresh', { size: 13 })]
+    );
+
+    const rangeControl = SegmentedControl({
+      modelValue: selectedRange,
+      options: getTeamRangeOptions(),
+      compact: true,
+      ariaLabel: t('team.range.aria'),
+      onUpdateModelValue: (val) => {
+        if (!val || val === selectedRange) return;
+        selectedRange = val;
+        rangeControl.setProps({ modelValue: selectedRange, options: getTeamRangeOptions() });
+        void loadTeamStats({ force: false });
+      },
+    });
+
+    const summaryCard = h('section', { className: 'panel' }, [
+      h('div', { className: 'panel-header' }, [
+        h('div', { className: 'panel-title' }, [createSvgIcon('users', { size: 14 }), teamTitleEl]),
+        h('div', { className: 'team-head-meta' }, [statusPillEl, syncNowBtn]),
+      ]),
+      h('div', { className: 'team-range-bar' }, [rangeControl.el]),
+    ]);
+
+    const kpiCostVal = h('div', { className: 'team-kpi-value text-mono', text: '$0.00' });
+    const kpiCostSub = h('div', { className: 'team-kpi-sub text-mono', text: '' });
+    const kpiCostLabel = h('div', { className: 'team-kpi-label', text: t('team.kpi.totalCost') });
+
+    const kpiTokVal = h('div', { className: 'team-kpi-value text-mono', text: '0' });
+    const kpiTokSub = h('div', { className: 'team-kpi-sub text-mono', text: '' });
+    const kpiTokLabel = h('div', { className: 'team-kpi-label', text: t('team.kpi.totalTokens') });
+
+    const kpiMyVal = h('div', { className: 'team-kpi-value is-accent text-mono', text: '0%' });
+    const kpiMySub = h('div', { className: 'team-kpi-sub text-mono', text: '' });
+    const kpiMyLabel = h('div', { className: 'team-kpi-label', text: t('team.kpi.myShare') });
+
+    const kpiGridEl = h('div', { className: 'team-kpi-grid' }, [
+      h('div', { className: 'team-kpi-tile' }, [kpiCostLabel, kpiCostVal, kpiCostSub]),
+      h('div', { className: 'team-kpi-tile' }, [kpiTokLabel, kpiTokVal, kpiTokSub]),
+      h('div', { className: 'team-kpi-tile' }, [kpiMyLabel, kpiMyVal, kpiMySub]),
+    ]);
+
+    const shareTrackEl = h('div', { className: 'team-share-track' });
+    const memberListEl = h('div', { className: 'team-member-list' });
+    const membersTitleEl = h('span', { text: t('team.membersTitle') });
+    const membersMetaEl = h('span', { className: 'panel-meta', text: '' });
+
+    const membersCard = h('section', { className: 'panel' }, [
+      h('div', { className: 'panel-header' }, [
+        h('div', { className: 'panel-title' }, [membersTitleEl]),
+        membersMetaEl,
+      ]),
+      kpiGridEl,
+      shareTrackEl,
+      memberListEl,
+    ]);
+
+    const multTitleEl = h('span', { text: t('team.multipliersTitle') });
+    const multListEl = h('div', { className: 'team-mult-list' });
+    const multCard = h('section', { className: 'panel', hidden: true }, [
+      h('div', { className: 'panel-header' }, [h('div', { className: 'panel-title' }, [multTitleEl])]),
+      multListEl,
+    ]);
+
+    const stateNoticeEl = h('section', { className: 'panel', hidden: true });
+    const stackEl = h('div', { className: 'team-tab-stack' }, [
+      summaryCard,
+      stateNoticeEl,
+      membersCard,
+      multCard,
+    ]);
+
+    viewScrollbar = CustomScrollbar({
+      contentEl: stackEl,
+      className: 'view-pane',
+    });
+
+    const rootEl = h('div', { className: 'team-view-root' }, [viewScrollbar.el]);
+
+    function renderSyncStatusPill() {
+      const ct = telemetryStore.getState().telemetry?.cloudTeam;
+      if (!ct?.bound) {
+        patchText(teamTitleEl, t('team.title'));
+        patchText(statusTextEl, t('team.status.unbound'));
+        patchClasses(statusPillEl, { 'is-ok': false, 'is-warn': false });
+        return;
+      }
+      patchText(teamTitleEl, ct.teamName || t('team.title'));
+      if (ct.lastSyncError) {
+        patchText(statusTextEl, t('team.status.error'));
+        patchAttr(statusPillEl, 'title', ct.lastSyncError);
+        patchClasses(statusPillEl, { 'is-ok': false, 'is-warn': true });
+      } else if (ct.emailMatched === 0) {
+        patchText(statusTextEl, t('team.status.emailMismatch'));
+        patchAttr(statusPillEl, 'title', t('settings.team.mismatchHint'));
+        patchClasses(statusPillEl, { 'is-ok': false, 'is-warn': true });
+      } else if (ct.enabled === false) {
+        patchText(statusTextEl, t('team.status.paused'));
+        patchClasses(statusPillEl, { 'is-ok': false, 'is-warn': false });
+      } else {
+        patchText(statusTextEl, fmtRelativeShort(ct.lastHeartbeatAtMs || ct.lastSyncAtMs));
+        patchAttr(statusPillEl, 'title', t('team.status.syncedTitle'));
+        patchClasses(statusPillEl, { 'is-ok': true, 'is-warn': false });
+      }
+    }
+
+    function renderBody() {
+      renderSyncStatusPill();
+      const ct = telemetryStore.getState().telemetry?.cloudTeam;
+      if (!ct?.bound) {
+        patchAttr(membersCard, 'hidden', true);
+        patchAttr(multCard, 'hidden', true);
+        patchAttr(stateNoticeEl, 'hidden', false);
+        stateNoticeEl.innerHTML = '';
+        stateNoticeEl.appendChild(
+          h('div', { className: 'team-empty-box' }, [
+            h('div', { text: t('team.unboundHint') }),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-primary',
+                style: 'margin-top: 10px;',
+                onClick: () => uiStore.setState({ activeView: 'settings' }),
+              },
+              [t('team.goBindBtn')]
+            ),
+          ])
+        );
+        refreshScroll();
+        return;
+      }
+
+      if (latestError && !latestStats) {
+        patchAttr(membersCard, 'hidden', true);
+        patchAttr(multCard, 'hidden', true);
+        patchAttr(stateNoticeEl, 'hidden', false);
+        stateNoticeEl.innerHTML = '';
+        stateNoticeEl.appendChild(h('div', { className: 'team-empty-box', text: latestError }));
+        refreshScroll();
+        return;
+      }
+
+      if (!latestStats) {
+        patchAttr(membersCard, 'hidden', true);
+        patchAttr(multCard, 'hidden', true);
+        patchAttr(stateNoticeEl, 'hidden', false);
+        stateNoticeEl.innerHTML = '';
+        stateNoticeEl.appendChild(
+          h('div', { className: 'team-empty-box', text: isLoading ? t('team.loading') : t('team.empty') })
+        );
+        refreshScroll();
+        return;
+      }
+
+      patchAttr(stateNoticeEl, 'hidden', true);
+      patchAttr(membersCard, 'hidden', false);
+
+      const totals = latestStats.totals || {};
+      const members = Array.isArray(latestStats.members) ? latestStats.members : [];
+      const selfMember = members.find((m) => m.isSelf);
+
+      patchText(kpiCostVal, fmtUsdCompact(totals.weightedCostUsd));
+      patchText(kpiCostSub, `1x ${fmtUsdCompact(totals.baseCostUsd)}`);
+      patchText(kpiTokVal, formatCompactTokens(totals.totalTokens || 0));
+      patchText(kpiTokSub, t('team.callsCount', { n: Number(totals.calls || 0) }));
+      patchText(kpiMyVal, selfMember ? `${Number(selfMember.sharePct || 0).toFixed(1)}%` : '—');
+      patchText(kpiMySub, selfMember ? fmtUsdCompact(selfMember.weightedCostUsd) : '');
+
+      const onlineCount = members.filter((m) => m.online).length;
+      patchText(membersMetaEl, t('team.onlineMeta', { online: onlineCount, total: members.length }));
+
+      // Stacked share bar
+      shareTrackEl.innerHTML = '';
+      members.forEach((m, idx) => {
+        const pct = Number(m.sharePct || 0);
+        if (pct <= 0) return;
+        const color = TEAM_MEMBER_COLORS[idx % TEAM_MEMBER_COLORS.length];
+        shareTrackEl.appendChild(
+          h('div', {
+            className: 'team-share-seg',
+            style: `width:${pct}%;background:${color};`,
+            title: `${m.nickname}: ${pct.toFixed(1)}% (${fmtUsdCompact(m.weightedCostUsd)})`,
+          })
+        );
+      });
+
+      // Member rows
+      memberListEl.innerHTML = '';
+      if (members.length === 0) {
+        memberListEl.appendChild(h('div', { className: 'team-empty-box', text: t('team.empty') }));
+      } else {
+        members.forEach((m, idx) => {
+          const color = TEAM_MEMBER_COLORS[idx % TEAM_MEMBER_COLORS.length];
+          const isExpanded = expandedMemberIds.has(m.memberId);
+          const pct = Number(m.sharePct || 0);
+          const children = [
+            h('div', { className: 'team-member-top' }, [
+              h('div', { className: 'team-member-left' }, [
+                h('span', { className: 'team-member-swatch', style: `background:${color};` }),
+                h('span', { className: 'team-member-name', text: m.nickname }),
+                m.isSelf ? h('span', { className: 'team-self-tag', text: t('team.selfTag') }) : null,
+                h('span', {
+                  className: `team-online-dot${m.online ? ' is-online' : ''}`,
+                  title: m.online ? t('team.online') : fmtRelativeShort(m.lastHeartbeatAtMs),
+                }),
+              ]),
+              h('div', { className: 'team-member-right text-mono' }, [
+                h('span', { className: 'team-member-cost', text: fmtUsdCompact(m.weightedCostUsd) }),
+                h('span', { className: 'team-member-pct', text: `${pct.toFixed(1)}%` }),
+              ]),
+            ]),
+            h('div', { className: 'team-member-bar' }, [
+              h('div', {
+                className: 'team-member-bar-fill',
+                style: `width:${Math.min(100, pct)}%;background:${color};`,
+              }),
+            ]),
+            h('div', { className: 'team-member-meta text-mono' }, [
+              h('span', {
+                text: `${formatCompactTokens(m.totalTokens || 0)} · ${t('team.callsCount', { n: Number(m.calls || 0) })}`,
+              }),
+              h('span', {
+                text:
+                  m.estimatedSplitUsd > 0
+                    ? `${t('team.estSplit')}: ${fmtUsdCompact(m.estimatedSplitUsd)}`
+                    : `1x ${fmtUsdCompact(m.baseCostUsd)}`,
+              }),
+            ]),
+          ];
+
+          if (isExpanded) {
+            const models = Array.isArray(m.models) ? m.models : [];
+            const detailBox = h('div', { className: 'team-member-models' });
+            if (models.length === 0) {
+              detailBox.appendChild(
+                h('div', { className: 'team-model-line', text: t('team.noModelUsage') })
+              );
+            } else {
+              for (const mg of models) {
+                const nameNodes = [h('span', { text: mg.displayName || mg.groupKey })];
+                if (Number(mg.effectiveMultiplier) !== 1) {
+                  nameNodes.push(
+                    h('span', {
+                      className: 'team-mult-badge',
+                      text: `${mg.effectiveMultiplier}x`,
+                    })
+                  );
+                }
+                detailBox.appendChild(
+                  h('div', { className: 'team-model-line' }, [
+                    h('span', {}, nameNodes),
+                    h('span', {
+                      className: 'text-mono',
+                      text: `${formatCompactTokens(mg.totalTokens || 0)} · ${fmtUsdCompact(mg.weightedCostUsd)}`,
+                    }),
+                  ])
+                );
+              }
+            }
+            children.push(detailBox);
+          }
+
+          memberListEl.appendChild(
+            h(
+              'div',
+              {
+                className: `team-member-card${m.isSelf ? ' is-self' : ''}`,
+                onClick: () => {
+                  if (expandedMemberIds.has(m.memberId)) expandedMemberIds.delete(m.memberId);
+                  else expandedMemberIds.add(m.memberId);
+                  renderBody();
+                },
+              },
+              children
+            )
+          );
+        });
+      }
+
+      // Active dynamic multipliers
+      const activeMults = (latestStats.activeMultipliers || []).filter(
+        (am) => Number(am.multiplier) !== 1
+      );
+      if (activeMults.length > 0) {
+        patchAttr(multCard, 'hidden', false);
+        multListEl.innerHTML = '';
+        for (const am of activeMults) {
+          multListEl.appendChild(
+            h('span', { className: 'team-mult-chip' }, [
+              h('span', { text: am.displayName || am.groupKey }),
+              h('span', { className: 'team-mult-badge', text: `${am.multiplier}x` }),
+            ])
+          );
+        }
+      } else {
+        patchAttr(multCard, 'hidden', true);
+      }
+
+      refreshScroll();
+    }
+
+    async function loadTeamStats({ force = false } = {}) {
+      const ct = telemetryStore.getState().telemetry?.cloudTeam;
+      if (!ct?.bound) {
+        latestStats = null;
+        latestError = '';
+        renderBody();
+        return;
+      }
+      const seq = ++reqSeq;
+      isLoading = true;
+      renderBody();
+      try {
+        const res = await fetchCloudTeamStatsClient({ range: selectedRange, force });
+        if (seq !== reqSeq) return;
+        if (res?.ok) {
+          latestStats = res;
+          latestError = '';
+        } else {
+          latestError = res?.error || t('team.err.loadFailed');
+        }
+      } catch (err) {
+        if (seq !== reqSeq) return;
+        latestError = err?.message || t('team.err.loadFailed');
+      } finally {
+        if (seq === reqSeq) {
+          isLoading = false;
+          renderBody();
+        }
+      }
+    }
+
+    function refreshLabels() {
+      patchText(kpiCostLabel, t('team.kpi.totalCost'));
+      patchText(kpiTokLabel, t('team.kpi.totalTokens'));
+      patchText(kpiMyLabel, t('team.kpi.myShare'));
+      patchText(membersTitleEl, t('team.membersTitle'));
+      patchText(multTitleEl, t('team.multipliersTitle'));
+      patchAttr(syncNowBtn, 'title', t('team.syncNow'));
+      patchAttr(syncNowBtn, 'aria-label', t('team.syncNow'));
+      rangeControl.setProps({ modelValue: selectedRange, options: getTeamRangeOptions() });
+      renderBody();
+    }
+
+    const unsubUi = uiStore.subscribe(
+      (st) => getVisibleMonitorView(st),
+      (view) => {
+        if (view === 'team') {
+          const ct = telemetryStore.getState().telemetry?.cloudTeam;
+          if (ct?.bound && Number(ct.pendingCount || 0) > 0 && !isSyncing) {
+            isSyncing = true;
+            patchClasses(syncNowBtn, { 'is-spinning': true });
+            void syncCloudTeamNowClient()
+              .catch(() => {})
+              .finally(() => {
+                isSyncing = false;
+                patchClasses(syncNowBtn, { 'is-spinning': false });
+                void loadTeamStats({ force: true });
+              });
+          } else {
+            void loadTeamStats({ force: false });
+          }
+        }
+      }
+    );
+
+    const unsubTelemetry = telemetryStore.subscribe(
+      (st) => st.telemetry?.cloudTeam,
+      (ct, prev) => {
+        renderSyncStatusPill();
+        if (Boolean(ct?.bound) !== Boolean(prev?.bound)) {
+          if (ct?.bound && getVisibleMonitorView(uiStore.getState()) === 'team') {
+            void loadTeamStats({ force: true });
+          } else {
+            latestStats = null;
+            renderBody();
+          }
+        }
+      }
+    );
+
+    const unsubI18n = i18nStore.subscribe(
+      (st) => st.locale,
+      () => refreshLabels()
+    );
+
+    renderBody();
+
+    onCleanup(() => {
+      unsubUi();
+      unsubTelemetry();
+      unsubI18n();
+      rangeControl.destroy();
+      viewScrollbar.destroy();
+    });
+
+    return {
+      el: rootEl,
+      refs: {
+        viewScrollbar,
+        loadTeamStats,
+      },
+    };
+  },
+});
+return { TeamView };
+})();
+
 // --- src/views/SettingsView.js ---
 const { SettingsView } = (() => {
 /**
@@ -24252,8 +24955,224 @@ const SettingsView = defineComponent({
       ]),
     ]);
 
+    // --- 车队云端统计绑定面板 ---
+    let latestCloudTeam = null;
+    let isBindingTeam = false;
+    let isSyncingTeam = false;
+    let unbindConfirmArmed = false;
+    let unbindConfirmTimer = null;
+
+    const teamPanelTitleEl = h('span', { text: t('settings.team.title') });
+    const teamPanelStatusEl = h('span', { className: 'panel-meta', text: '' });
+
+    const inviteInputEl = h('input', {
+      type: 'text',
+      className: 'settings-team-input',
+      placeholder: t('settings.team.invitePlaceholder'),
+      autocomplete: 'off',
+      spellcheck: false,
+    });
+    const bindTeamBtnText = h('span', { text: t('settings.team.bindBtn') });
+    const bindTeamBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-primary',
+        onClick: async () => {
+          if (isBindingTeam) return;
+          const rawLink = String(inviteInputEl.value || '').trim();
+          if (!rawLink) {
+            patchText(teamFeedbackEl, t('settings.team.invitePlaceholder'));
+            patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
+            patchAttr(teamFeedbackEl, 'hidden', false);
+            return;
+          }
+          isBindingTeam = true;
+          patchAttr(bindTeamBtn, 'disabled', true);
+          patchText(bindTeamBtnText, t('settings.team.bindingBtn'));
+          patchAttr(teamFeedbackEl, 'hidden', true);
+          try {
+            const res = await bindCloudTeam(rawLink);
+            if (res?.ok) {
+              inviteInputEl.value = '';
+              showUiToast({
+                message: t('settings.team.bindOk', { team: res.status?.teamName || '' }),
+                tone: 'ok',
+                durationMs: 3200,
+              });
+            } else {
+              patchText(teamFeedbackEl, res?.error || t('team.err.syncFailed'));
+              patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
+              patchAttr(teamFeedbackEl, 'hidden', false);
+            }
+          } catch (err) {
+            patchText(teamFeedbackEl, err?.message || t('team.err.syncFailed'));
+            patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
+            patchAttr(teamFeedbackEl, 'hidden', false);
+          } finally {
+            isBindingTeam = false;
+            patchAttr(bindTeamBtn, 'disabled', false);
+            patchText(bindTeamBtnText, t('settings.team.bindBtn'));
+            refreshScroll();
+          }
+        },
+      },
+      [createSvgIcon('link', { size: 12 }), bindTeamBtnText]
+    );
+    const teamUnboundDescEl = h('div', {
+      className: 'settings-team-hint',
+      text: t('settings.team.unboundDesc'),
+    });
+    const teamFeedbackEl = h('div', { className: 'settings-team-hint', hidden: true });
+    const teamUnboundBox = h('div', { style: 'display:flex;flex-direction:column;gap:8px;' }, [
+      teamUnboundDescEl,
+      h('div', { className: 'settings-team-input-row' }, [inviteInputEl, bindTeamBtn]),
+      teamFeedbackEl,
+    ]);
+
+    const teamBoundSummaryEl = h('div', { className: 'settings-team-meta-row' });
+    const teamEmailMatchEl = h('div', { className: 'settings-team-hint' });
+    const teamSyncMetaEl = h('div', { className: 'settings-team-hint text-mono' });
+    const teamErrorEl = h('div', { className: 'settings-team-hint is-error', hidden: true });
+    const teamAutoUploadLabelEl = h('label', { text: t('settings.team.autoUploadLabel') });
+    const teamAutoUploadSwitch = ToggleSwitch({
+      modelValue: 'on',
+      preset: 'enable',
+      ariaLabel: t('settings.team.autoUploadLabel'),
+      onUpdateModelValue: async (val) => {
+        try {
+          await setCloudTeamEnabledClient(val === 'on');
+        } catch (err) {
+          showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3000 });
+        }
+      },
+    });
+    const viewTeamBtnText = h('span', { text: t('settings.team.viewTeamBtn') });
+    const viewTeamBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-primary',
+        onClick: () => uiStore.setState({ activeView: 'team' }),
+      },
+      [createSvgIcon('users', { size: 12 }), viewTeamBtnText]
+    );
+    const teamSyncNowBtnText = h('span', { text: t('settings.team.syncNowBtn') });
+    const teamSyncNowBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-secondary',
+        onClick: async () => {
+          if (isSyncingTeam) return;
+          isSyncingTeam = true;
+          patchAttr(teamSyncNowBtn, 'disabled', true);
+          patchText(teamSyncNowBtnText, t('settings.team.syncingBtn'));
+          try {
+            const res = await syncCloudTeamNowClient();
+            if (res?.ok) {
+              showUiToast({
+                message: t('team.toast.synced', { n: Number(res.uploaded || 0) }),
+                tone: 'ok',
+                durationMs: 2800,
+              });
+            } else if (res?.error) {
+              showUiToast({ message: res.error, tone: 'warn', durationMs: 3600 });
+            }
+          } catch (err) {
+            showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3600 });
+          } finally {
+            isSyncingTeam = false;
+            patchAttr(teamSyncNowBtn, 'disabled', false);
+            patchText(teamSyncNowBtnText, t('settings.team.syncNowBtn'));
+          }
+        },
+      },
+      [createSvgIcon('refresh', { size: 12 }), teamSyncNowBtnText]
+    );
+    const teamBackfillBtnText = h('span', { text: t('settings.team.backfillTodayBtn') });
+    const teamBackfillBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-secondary',
+        onClick: async () => {
+          if (isSyncingTeam) return;
+          isSyncingTeam = true;
+          patchAttr(teamSyncNowBtn, 'disabled', true);
+          patchAttr(teamBackfillBtn, 'disabled', true);
+          patchText(teamBackfillBtnText, t('settings.team.syncingBtn'));
+          try {
+            const res = await syncCloudTeamNowClient({ backfillToday: true });
+            if (res?.ok) {
+              showUiToast({
+                message: t('team.toast.synced', { n: Number(res.uploaded || 0) }),
+                tone: 'ok',
+                durationMs: 3200,
+              });
+            } else if (res?.error) {
+              showUiToast({ message: res.error, tone: 'warn', durationMs: 3800 });
+            }
+          } catch (err) {
+            showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3600 });
+          } finally {
+            isSyncingTeam = false;
+            patchAttr(teamSyncNowBtn, 'disabled', false);
+            patchAttr(teamBackfillBtn, 'disabled', false);
+            patchText(teamBackfillBtnText, t('settings.team.backfillTodayBtn'));
+          }
+        },
+      },
+      [teamBackfillBtnText]
+    );
+    const unbindTeamBtnText = h('span', { text: t('settings.team.unbindBtn') });
+    const unbindTeamBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-secondary',
+        onClick: async () => {
+          if (!unbindConfirmArmed) {
+            unbindConfirmArmed = true;
+            patchText(unbindTeamBtnText, t('settings.team.unbindConfirmBtn'));
+            clearTimeout(unbindConfirmTimer);
+            unbindConfirmTimer = setTimeout(() => {
+              unbindConfirmArmed = false;
+              patchText(unbindTeamBtnText, t('settings.team.unbindBtn'));
+            }, 3500);
+            return;
+          }
+          clearTimeout(unbindConfirmTimer);
+          unbindConfirmArmed = false;
+          patchText(unbindTeamBtnText, t('settings.team.unbindBtn'));
+          await unbindCloudTeamClient();
+          showUiToast({ message: t('settings.team.unbindOk'), tone: 'info', durationMs: 2600 });
+        },
+      },
+      [unbindTeamBtnText]
+    );
+
+    const teamBoundBox = h('div', { style: 'display:flex;flex-direction:column;gap:8px;', hidden: true }, [
+      teamBoundSummaryEl,
+      teamEmailMatchEl,
+      teamSyncMetaEl,
+      teamErrorEl,
+      h('div', { className: 'form-row' }, [teamAutoUploadLabelEl, teamAutoUploadSwitch.el]),
+      h('div', { className: 'settings-compact-actions' }, [viewTeamBtn, teamSyncNowBtn, teamBackfillBtn, unbindTeamBtn]),
+    ]);
+
+    const cloudTeamPanel = h('section', { className: 'panel' }, [
+      h('div', { className: 'panel-header' }, [
+        h('div', { className: 'panel-title' }, [createSvgIcon('users', { size: 14 }), teamPanelTitleEl]),
+        teamPanelStatusEl,
+      ]),
+      teamUnboundBox,
+      teamBoundBox,
+    ]);
+
     const generalPane = h('div', { className: 'settings-tab-stack' }, [
       appearancePanel,
+      cloudTeamPanel,
       maintPanel,
     ]);
 
@@ -24313,6 +25232,57 @@ const SettingsView = defineComponent({
       });
     }
 
+    function fmtSyncRelTime(ms) {
+      if (!ms) return t('team.sync.never');
+      const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (diffSec < 60) return t('team.sync.justNow');
+      if (diffSec < 3600) return t('team.sync.minAgo', { n: Math.floor(diffSec / 60) });
+      if (diffSec < 86400) return t('team.sync.hrAgo', { n: Math.floor(diffSec / 3600) });
+      return t('team.sync.dayAgo', { n: Math.floor(diffSec / 86400) });
+    }
+
+    function renderCloudTeamStatus(ct) {
+      latestCloudTeam = ct || null;
+      const isBound = Boolean(ct?.bound);
+      patchAttr(teamUnboundBox, 'hidden', isBound);
+      patchAttr(teamBoundBox, 'hidden', !isBound);
+      if (!isBound) {
+        patchText(teamPanelStatusEl, t('team.status.unbound'));
+        return;
+      }
+      patchText(teamPanelStatusEl, ct.teamName || '');
+      patchText(
+        teamBoundSummaryEl,
+        t('settings.team.boundSummary', {
+          team: ct.teamName || '—',
+          nickname: ct.nickname || '—',
+          email: ct.emailMasked || '***',
+        })
+      );
+      if (ct.emailMatched === 1) {
+        patchText(teamEmailMatchEl, t('settings.team.matchedOk'));
+        patchClasses(teamEmailMatchEl, { 'is-ok': true, 'is-error': false });
+      } else if (ct.emailMatched === 0) {
+        patchText(teamEmailMatchEl, t('settings.team.mismatchHint'));
+        patchClasses(teamEmailMatchEl, { 'is-ok': false, 'is-error': true });
+      } else {
+        patchText(teamEmailMatchEl, t('settings.team.matchWaiting'));
+        patchClasses(teamEmailMatchEl, { 'is-ok': false, 'is-error': false });
+      }
+      patchText(
+        teamSyncMetaEl,
+        t('settings.team.syncMeta', {
+          time: fmtSyncRelTime(ct.lastSyncAtMs || ct.lastHeartbeatAtMs),
+          pending: Number(ct.pendingCount || 0),
+          total: Number(ct.totalUploadedCount || 0),
+        })
+      );
+      const hasErr = Boolean(ct.lastSyncError);
+      patchAttr(teamErrorEl, 'hidden', !hasErr);
+      if (hasErr) patchText(teamErrorEl, ct.lastSyncError);
+      teamAutoUploadSwitch.setProps({ modelValue: ct.enabled !== false ? 'on' : 'off' });
+    }
+
     function refreshGeneralLabels() {
       patchText(appearanceTitleEl, t('settings.simple.appearanceTitle'));
       patchText(langLabelEl, t('settings.gen.language'));
@@ -24360,6 +25330,21 @@ const SettingsView = defineComponent({
       if (latestCloudStatus) {
         renderCloudStatus(latestCloudStatus);
       }
+      patchText(teamPanelTitleEl, t('settings.team.title'));
+      patchAttr(inviteInputEl, 'placeholder', t('settings.team.invitePlaceholder'));
+      patchText(teamUnboundDescEl, t('settings.team.unboundDesc'));
+      patchText(teamAutoUploadLabelEl, t('settings.team.autoUploadLabel'));
+      patchText(viewTeamBtnText, t('settings.team.viewTeamBtn'));
+      if (!isBindingTeam) patchText(bindTeamBtnText, t('settings.team.bindBtn'));
+      if (!isSyncingTeam) {
+        patchText(teamSyncNowBtnText, t('settings.team.syncNowBtn'));
+        patchText(teamBackfillBtnText, t('settings.team.backfillTodayBtn'));
+      }
+      patchText(
+        unbindTeamBtnText,
+        unbindConfirmArmed ? t('settings.team.unbindConfirmBtn') : t('settings.team.unbindBtn')
+      );
+      renderCloudTeamStatus(latestCloudTeam);
     }
 
     viewScrollbar = CustomScrollbar({
@@ -24375,6 +25360,7 @@ const SettingsView = defineComponent({
       const telemetry = telemetryStore.getState().telemetry;
       if (telemetry?.settings) renderGeneralSettings(telemetry.settings);
       if (telemetry?.cloudStatus) renderCloudStatus(telemetry.cloudStatus);
+      renderCloudTeamStatus(telemetry?.cloudTeam);
       refreshScroll();
     }
 
@@ -24384,6 +25370,7 @@ const SettingsView = defineComponent({
       (st) => ({
         settings: st.telemetry?.settings,
         cloudStatus: st.telemetry?.cloudStatus,
+        cloudTeam: st.telemetry?.cloudTeam,
       }),
       syncActiveTab
     );
@@ -24405,6 +25392,7 @@ const SettingsView = defineComponent({
       if (displayTimer) clearTimeout(displayTimer);
       if (maintTimer) clearTimeout(maintTimer);
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
+      if (unbindConfirmTimer) clearTimeout(unbindConfirmTimer);
       unsubTelemetry();
       unsubUi();
       unsubI18n();
@@ -24414,6 +25402,7 @@ const SettingsView = defineComponent({
       fontScaleSwitch.destroy();
       stepModelSelect.destroy();
       windowMountSelect.destroy();
+      teamAutoUploadSwitch.destroy();
       viewScrollbar.destroy();
     });
 
@@ -24447,11 +25436,11 @@ const { App } = (() => {
  */
 
 
-const APP_VIEW_SHORTCUT_MAP = Object.freeze({
-  1: 'overview',
-  2: 'consumption',
-  3: 'settings',
-});
+function getAppViewShortcutMap(includeTeam) {
+  return includeTeam
+    ? { 1: 'overview', 2: 'consumption', 3: 'team', 4: 'settings' }
+    : { 1: 'overview', 2: 'consumption', 3: 'settings' };
+}
 
 function isEditableKeyTarget(e) {
   const path = typeof e?.composedPath === 'function' ? e.composedPath() : null;
@@ -24471,10 +25460,11 @@ const App = defineComponent({
   name: 'App',
   setup({ onCleanup }) {
     const sessionHeader = TopSessionHeader();
+    const initialTeamBound = Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound);
     const initialActiveView = uiStore.getState().activeView;
     const topPillNav = TopLongPillNav({
       modelValue: initialActiveView === 'steps' ? 'overview' : initialActiveView,
-      items: getViewTabs(),
+      items: getViewTabs(initialTeamBound),
       onUpdateModelValue: (nextView) => {
         uiStore.setState({ activeView: nextView });
       },
@@ -24482,6 +25472,7 @@ const App = defineComponent({
 
     const overviewView = LiveOverviewView();
     const consumptionView = ConsumptionView();
+    const teamView = TeamView();
     const stepsView = overviewView.refs.stepsView;
     const settingsView = SettingsView();
 
@@ -24512,12 +25503,14 @@ const App = defineComponent({
     const viewMap = {
       overview: overviewView.el,
       consumption: consumptionView.el,
+      team: teamView.el,
       settings: settingsView.el,
     };
 
     const stageEl = h('div', { className: 'viewport-stage' }, [
       overviewView.el,
       consumptionView.el,
+      teamView.el,
       settingsView.el,
     ]);
 
@@ -24640,7 +25633,10 @@ const App = defineComponent({
           if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
           if (isEditableKeyTarget(e)) return;
           const key = String(e.key || '');
-          const mappedView = APP_VIEW_SHORTCUT_MAP[key];
+          const shortcutMap = getAppViewShortcutMap(
+            Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound)
+          );
+          const mappedView = shortcutMap[key];
           if (mappedView) {
             e.preventDefault();
             if (uiStore.getState().activeView !== mappedView) {
@@ -24668,9 +25664,13 @@ const App = defineComponent({
     );
 
     function syncNavTabs() {
+      const isTeamBound = Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound);
       topPillNav.setProps({
-        items: getViewTabs(),
+        items: getViewTabs(isTeamBound),
       });
+      if (!isTeamBound && uiStore.getState().activeView === 'team') {
+        uiStore.setState({ activeView: 'settings' });
+      }
     }
 
     const unsubUi = uiStore.subscribe(
@@ -24687,6 +25687,8 @@ const App = defineComponent({
           stepsView?.refs?.stepsScroll?.refresh();
         } else if (targetView === 'consumption') {
           consumptionView.refs?.viewScrollbar?.refresh();
+        } else if (targetView === 'team') {
+          teamView.refs?.viewScrollbar?.refresh();
         } else if (targetView === 'settings') {
           settingsView.refs?.viewScrollbar?.refresh();
         }
@@ -24719,9 +25721,11 @@ const App = defineComponent({
         contextAgentMode: st.telemetry?.settings?.contextAgentMode,
         windowBridge: st.telemetry?.windowBridge,
         hostPlatform: st.telemetry?.hostPlatform,
+        cloudTeamBound: Boolean(st.telemetry?.cloudTeam?.bound),
       }),
       () => {
         syncContextAgentModeFromSettings(telemetryStore.getState().telemetry?.settings);
+        syncNavTabs();
         syncGlobalBridgeBanner();
       }
     );
@@ -24757,6 +25761,7 @@ const App = defineComponent({
       topPillNav.destroy();
       overviewView.destroy();
       consumptionView.destroy();
+      teamView.destroy();
       settingsView.destroy();
     });
 
@@ -24770,6 +25775,7 @@ const App = defineComponent({
         toastActionBtn,
         overviewView,
         consumptionView,
+        teamView,
         stepsView,
         settingsView,
       },
@@ -26545,6 +27551,7 @@ function mountWindowOverlay() {
   function clearPopoverGeometry() {
     for (const prop of ['top', 'left', 'width', 'height', 'maxHeight']) popoverEl.style[prop] = '';
     popoverEl.style.removeProperty?.('--wm-popover-w');
+    popoverEl.style.removeProperty?.('--wm-popover-max-h');
     patchClasses(popoverEl, { 'is-above': false, 'is-instant': false });
   }
 
@@ -27280,12 +28287,15 @@ function mountWindowOverlay() {
           const targetPopH = Math.min(620, maxPopH);
           popoverEl.style.height = '';
           popoverEl.style.maxHeight = `${targetPopH}px`;
+          popoverEl.style.setProperty?.('--wm-popover-max-h', `${targetPopH}px`);
           const actualPopH = Math.min(Number(popoverEl.offsetHeight) || targetPopH, targetPopH);
           top = Math.max(12, Math.round(bRect.top - actualPopH - 8));
         } else {
           popoverEl.style.height = '';
           top = Math.max(38, Math.min(vh - 140, Math.round(bRect.bottom + 6)));
-          popoverEl.style.maxHeight = `${Math.min(620, Math.max(240, vh - top - 12))}px`;
+          const downMaxH = Math.min(620, Math.max(240, vh - top - 12));
+          popoverEl.style.maxHeight = `${downMaxH}px`;
+          popoverEl.style.setProperty?.('--wm-popover-max-h', `${downMaxH}px`);
         }
         patchClasses(popoverEl, { 'is-above': openPopAbove });
         let left = Math.round(rightAnchorEdge - panelW);

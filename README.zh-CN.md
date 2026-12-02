@@ -124,9 +124,9 @@
 > [!IMPORTANT]
 > 插件目录名**必须保持为 `agy-monitor`**，无需运行 `npm install`。
 
-### 方式一：下载 Release 压缩包（推荐）
+### 方式一：下载 Release 压缩包（推荐，支持插件内一键自动更新）
 
-从 [Releases](https://github.com/infinitex233/AGY-Monitor/releases/latest) 下载 [`agy-monitor.zip`](https://github.com/infinitex233/AGY-Monitor/releases/latest/download/agy-monitor.zip)，解压到 `~/.gemini/config/plugins/` 下，使目录路径为 `~/.gemini/config/plugins/agy-monitor`。
+从 [Releases](https://github.com/ant-SJH/AGY-Monitor/releases/latest) 下载 [`agy-monitor.zip`](https://github.com/ant-SJH/AGY-Monitor/releases/latest/download/agy-monitor.zip)，解压到 `~/.gemini/config/plugins/` 下，使目录路径为 `~/.gemini/config/plugins/agy-monitor`。
 
 <details>
 <summary>Windows PowerShell 一键安装命令</summary>
@@ -134,7 +134,7 @@
 ```powershell
 $pluginsDir = "$env:USERPROFILE\.gemini\config\plugins"
 New-Item -ItemType Directory -Path $pluginsDir -Force | Out-Null
-Invoke-WebRequest -Uri "https://github.com/infinitex233/AGY-Monitor/releases/latest/download/agy-monitor.zip" -OutFile "$env:TEMP\agy-monitor.zip"
+Invoke-WebRequest -Uri "https://github.com/ant-SJH/AGY-Monitor/releases/latest/download/agy-monitor.zip" -OutFile "$env:TEMP\agy-monitor.zip"
 Expand-Archive -Path "$env:TEMP\agy-monitor.zip" -DestinationPath $pluginsDir -Force
 ```
 
@@ -144,12 +144,12 @@ Expand-Archive -Path "$env:TEMP\agy-monitor.zip" -DestinationPath $pluginsDir -F
 
 ```powershell
 # Windows (PowerShell)
-git clone --filter=blob:none --single-branch https://github.com/infinitex233/AGY-Monitor.git "$env:USERPROFILE\.gemini\config\plugins\agy-monitor"
+git clone --filter=blob:none --single-branch https://github.com/ant-SJH/AGY-Monitor.git "$env:USERPROFILE\.gemini\config\plugins\agy-monitor"
 ```
 
 ```bash
 # macOS / Linux
-git clone --filter=blob:none --single-branch https://github.com/infinitex233/AGY-Monitor.git ~/.gemini/config/plugins/agy-monitor
+git clone --filter=blob:none --single-branch https://github.com/ant-SJH/AGY-Monitor.git ~/.gemini/config/plugins/agy-monitor
 ```
 
 ### 启用与进阶用法

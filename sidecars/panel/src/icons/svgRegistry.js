@@ -138,4 +138,15 @@ export const SVG_ICON_DEFS = Object.freeze({
   list: [
     { tag: 'path', attrs: { d: 'M2.5 4.2h11M2.5 8h11M2.5 11.8h11' } },
   ],
+  users: [
+    { tag: 'circle', attrs: { cx: '6', cy: '5.3', r: '2.3' } },
+    { tag: 'path', attrs: { d: 'M1.8 13.2a4.2 4.2 0 0 1 8.4 0' } },
+    { tag: 'circle', attrs: { cx: '11.4', cy: '6.1', r: '1.7' } },
+    { tag: 'path', attrs: { d: 'M10.4 13.2h3.8a3 3 0 0 0-3-3' } },
+  ],
+  link: [
+    { tag: 'path', attrs: { d: 'M6.6 9.4l2.8-2.8' } },
+    { tag: 'path', attrs: { d: 'M8.7 11.1l-1.5 1.5a2.6 2.6 0 0 1-3.7-3.7L5 7.4' } },
+    { tag: 'path', attrs: { d: 'M7.3 4.9l1.5-1.5a2.6 2.6 0 0 1 3.7 3.7L11 8.6' } },
+  ],
 });

@@ -22,13 +22,14 @@ import { TopSessionHeader } from './components/layout/TopSessionHeader.js';
 import { TopLongPillNav } from './components/ui/TopLongPillNav.js';
 import { LiveOverviewView } from './views/LiveOverviewView.js';
 import { ConsumptionView } from './views/ConsumptionView.js';
+import { TeamView } from './views/TeamView.js';
 import { SettingsView } from './views/SettingsView.js';
 
-const APP_VIEW_SHORTCUT_MAP = Object.freeze({
-  1: 'overview',
-  2: 'consumption',
-  3: 'settings',
-});
+function getAppViewShortcutMap(includeTeam) {
+  return includeTeam
+    ? { 1: 'overview', 2: 'consumption', 3: 'team', 4: 'settings' }
+    : { 1: 'overview', 2: 'consumption', 3: 'settings' };
+}
 
 function isEditableKeyTarget(e) {
   const path = typeof e?.composedPath === 'function' ? e.composedPath() : null;
@@ -48,10 +49,11 @@ export const App = defineComponent({
   name: 'App',
   setup({ onCleanup }) {
     const sessionHeader = TopSessionHeader();
+    const initialTeamBound = Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound);
     const initialActiveView = uiStore.getState().activeView;
     const topPillNav = TopLongPillNav({
       modelValue: initialActiveView === 'steps' ? 'overview' : initialActiveView,
-      items: getViewTabs(),
+      items: getViewTabs(initialTeamBound),
       onUpdateModelValue: (nextView) => {
         uiStore.setState({ activeView: nextView });
       },
@@ -59,6 +61,7 @@ export const App = defineComponent({
 
     const overviewView = LiveOverviewView();
     const consumptionView = ConsumptionView();
+    const teamView = TeamView();
     const stepsView = overviewView.refs.stepsView;
     const settingsView = SettingsView();
 
@@ -89,12 +92,14 @@ export const App = defineComponent({
     const viewMap = {
       overview: overviewView.el,
       consumption: consumptionView.el,
+      team: teamView.el,
       settings: settingsView.el,
     };
 
     const stageEl = h('div', { className: 'viewport-stage' }, [
       overviewView.el,
       consumptionView.el,
+      teamView.el,
       settingsView.el,
     ]);
 
@@ -217,7 +222,10 @@ export const App = defineComponent({
           if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
           if (isEditableKeyTarget(e)) return;
           const key = String(e.key || '');
-          const mappedView = APP_VIEW_SHORTCUT_MAP[key];
+          const shortcutMap = getAppViewShortcutMap(
+            Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound)
+          );
+          const mappedView = shortcutMap[key];
           if (mappedView) {
             e.preventDefault();
             if (uiStore.getState().activeView !== mappedView) {
@@ -245,9 +253,13 @@ export const App = defineComponent({
     );
 
     function syncNavTabs() {
+      const isTeamBound = Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound);
       topPillNav.setProps({
-        items: getViewTabs(),
+        items: getViewTabs(isTeamBound),
       });
+      if (!isTeamBound && uiStore.getState().activeView === 'team') {
+        uiStore.setState({ activeView: 'settings' });
+      }
     }
 
     const unsubUi = uiStore.subscribe(
@@ -264,6 +276,8 @@ export const App = defineComponent({
           stepsView?.refs?.stepsScroll?.refresh();
         } else if (targetView === 'consumption') {
           consumptionView.refs?.viewScrollbar?.refresh();
+        } else if (targetView === 'team') {
+          teamView.refs?.viewScrollbar?.refresh();
         } else if (targetView === 'settings') {
           settingsView.refs?.viewScrollbar?.refresh();
         }
@@ -296,9 +310,11 @@ export const App = defineComponent({
         contextAgentMode: st.telemetry?.settings?.contextAgentMode,
         windowBridge: st.telemetry?.windowBridge,
         hostPlatform: st.telemetry?.hostPlatform,
+        cloudTeamBound: Boolean(st.telemetry?.cloudTeam?.bound),
       }),
       () => {
         syncContextAgentModeFromSettings(telemetryStore.getState().telemetry?.settings);
+        syncNavTabs();
         syncGlobalBridgeBanner();
       }
     );
@@ -334,6 +350,7 @@ export const App = defineComponent({
       topPillNav.destroy();
       overviewView.destroy();
       consumptionView.destroy();
+      teamView.destroy();
       settingsView.destroy();
     });
 
@@ -347,6 +364,7 @@ export const App = defineComponent({
         toastActionBtn,
         overviewView,
         consumptionView,
+        teamView,
         stepsView,
         settingsView,
       },

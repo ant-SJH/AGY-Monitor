@@ -89,6 +89,14 @@ export const TopLongPillNav = defineComponent({
           navEl.appendChild(btn);
         }
 
+        const expectedSlot = navEl.children[index + 1] || null;
+        if (entry.btn !== expectedSlot) {
+          if (entry.btn.parentNode === navEl) {
+            navEl.removeChild(entry.btn);
+          }
+          navEl.insertBefore(entry.btn, navEl.children[index + 1] || null);
+        }
+
         patchText(entry.labelEl, item.label);
         const hasBadge = item.badge !== undefined && item.badge !== null && item.badge !== '';
         if (hasBadge) {

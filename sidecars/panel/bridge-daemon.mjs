@@ -17,10 +17,14 @@ export async function startBridgeDaemon() {
     { bootBundleVersion, bootWindowBridgeRuntime, setStandalonePortListener },
     { computeRuntimeCodeVersion, loadSettings, normalizeStandalonePort, pluginUpdateState },
     { createStandaloneWebServer, parseStandaloneCliArgs },
+    { startCloudTeamSyncScheduler },
+    { buildTelemetryPayload },
   ] = await Promise.all([
     import('./backend/api-actions.mjs'),
     import('./backend/config.mjs'),
     import('./backend/standalone-server.mjs'),
+    import('./backend/cloud-team-sync.mjs'),
+    import('./backend/telemetry-builder.mjs'),
   ]);
 
   let shuttingDown = false;
@@ -40,6 +44,10 @@ export async function startBridgeDaemon() {
   const controller = bootWindowBridgeRuntime({
     allowDynamicLs: true,
     onRestart: triggerRestart,
+  });
+
+  const cloudTeamScheduler = startCloudTeamSyncScheduler({
+    triggerRefreshFn: () => buildTelemetryPayload('', false, { range: 'today' }),
   });
 
   const driftWatchTimer = setInterval(() => {
@@ -122,6 +130,7 @@ export async function startBridgeDaemon() {
     }, 1500);
     forceTimer.unref?.();
     try {
+      cloudTeamScheduler?.stop?.();
       await Promise.allSettled([
         controller?.stop?.({ disposeWindows }),
         standaloneController?.stop?.(),

@@ -1506,7 +1506,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     await new Promise((r) => setTimeout(r, 15));
 
     const allPanes = popoverEl.querySelectorAll('.view-pane');
-    assert.equal(allPanes.length, 3, 'Merged 3 top-level view panes (overview+steps, consumption, settings)');
+    assert.equal(allPanes.length, 4, '4 top-level view panes (overview+steps, consumption, team, settings)');
     const settingsRoot = popoverEl.querySelector('.settings-view-root');
     assert.equal(settingsRoot.querySelector('.settings-subnav-bar'), null, 'Settings sub-navigation bar removed');
     assert.equal(settingsRoot.querySelector('.settings-thirdnav-bar'), null, 'Streamlined SettingsView removes 3rd-level structure menu bar');
@@ -1514,12 +1514,12 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     const generalPane = settingsRoot.querySelector('.settings-tab-stack');
     assert.ok(generalPane && !generalPane.hasAttribute('hidden'), 'Single-page SettingsView general stack visible');
 
-    // --- Tab 0: 常规 (languageSwitch, uiThemeSwitch, themeAccent, fontScaleSwitch, stepModelSelect, windowMountSelect, sync/update, rebuild/reset) ---
+    // --- Tab 0: 常规 (languageSwitch, uiThemeSwitch, themeAccent, fontScaleSwitch, stepModelSelect, windowMountSelect, cloudTeam toggle, sync/update, rebuild/reset) ---
     const generalSegControls = generalPane.querySelectorAll('.segmented');
     assert.equal(
       generalSegControls.length,
-      3,
-      'Streamlined General tab has Language, UI Style, and FontScale segmented controls'
+      4,
+      'General tab has Language, UI Style, FontScale, and Cloud Team Auto-Upload controls'
     );
     const langBtns = generalSegControls[0].querySelectorAll('.seg-btn');
     const uiThemeBtns = generalSegControls[1].querySelectorAll('.seg-btn');

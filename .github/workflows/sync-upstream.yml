@@ -1,0 +1,211 @@
+name: Sync Upstream AGY-Monitor & Auto Release
+
+on:
+  schedule:
+    # 每天北京时间 10:00 (UTC 02:00) 自动检查上游更新
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      force_release:
+        description: '即使上游无新提交，也强制递增 team 版本并发布新 Release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync-upstream:
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM_REPO: infinitex233/AGY-Monitor
+      FORK_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout Fork main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch upstream main & check for updates
+        id: check
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch "https://github.com/${UPSTREAM_REPO}.git" main:refs/remotes/upstream/main
+          if git merge-base --is-ancestor refs/remotes/upstream/main HEAD; then
+            echo "has_upstream=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream ${UPSTREAM_REPO} has no new commits."
+          else
+            echo "has_upstream=true" >> "$GITHUB_OUTPUT"
+            echo "Found new commits from upstream ${UPSTREAM_REPO}."
+          fi
+
+      - name: Attempt clean merge from upstream/main
+        id: merge
+        if: steps.check.outputs.has_upstream == 'true'
+        run: |
+          PREV_VER=$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('plugin.json','utf8')).version)")
+          UP_VER=$(git show refs/remotes/upstream/main:plugin.json | node -e "console.log(JSON.parse(require('node:fs').readFileSync(0,'utf8')).version)")
+          echo "prev_ver=${PREV_VER}" >> "$GITHUB_OUTPUT"
+          echo "up_ver=${UP_VER}" >> "$GITHUB_OUTPUT"
+          if git merge --no-edit --no-commit refs/remotes/upstream/main; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            git status --short > /tmp/merge-conflicts.txt || true
+            git merge --abort || true
+          fi
+
+      - name: Open issue on merge conflict
+        if: steps.check.outputs.has_upstream == 'true' && steps.merge.outputs.merged == 'false'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const conflicts = fs.existsSync('/tmp/merge-conflicts.txt')
+              ? fs.readFileSync('/tmp/merge-conflicts.txt', 'utf8')
+              : '(unknown)';
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `⚠️ 自动同步上游 ${process.env.UPSTREAM_REPO} 遇到合并冲突`,
+              body: [
+                'GitHub Actions 自动合并上游更新时检测到代码冲突，已自动中止合并，未改动 `main` 分支。',
+                '',
+                '### 冲突文件',
+                '```',
+                conflicts.trim(),
+                '```',
+                '',
+                '### 本地解决步骤',
+                '```bash',
+                'git fetch upstream main',
+                'git merge upstream/main',
+                '# 解决冲突后运行:',
+                'cd sidecars/panel && npm run build && npm test && npm run pack:release',
+                'git add -A && git commit -m "merge: 合并上游更新" && git push',
+                '```',
+              ].join('\n'),
+            });
+
+      - name: Re-anchor Fork metadata & bump team version
+        id: bump
+        if: (steps.check.outputs.has_upstream == 'true' && steps.merge.outputs.merged == 'true') || inputs.force_release == true
+        run: |
+          node - <<'EOF'
+          import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+
+          const forkRepo = process.env.FORK_REPO;
+          const prevManifest = JSON.parse(
+            execFileSync('git', ['show', 'HEAD:plugin.json'], { encoding: 'utf8' })
+          );
+          const upManifest = JSON.parse(
+            execFileSync('git', ['show', 'refs/remotes/upstream/main:plugin.json'], { encoding: 'utf8' })
+          );
+
+          function parseCore(v) {
+            const m = String(v || '').trim().replace(/^v/i, '').match(/^(\d+)\.(\d+)\.(\d+)(?:-team\.(\d+))?/);
+            return m
+              ? { major: +m[1], minor: +m[2], patch: +m[3], rev: m[4] ? +m[4] : 0 }
+              : { major: 1, minor: 0, patch: 0, rev: 0 };
+          }
+          function cmpCore(a, b) {
+            if (a.major !== b.major) return a.major > b.major ? 1 : -1;
+            if (a.minor !== b.minor) return a.minor > b.minor ? 1 : -1;
+            if (a.patch !== b.patch) return a.patch > b.patch ? 1 : -1;
+            return 0;
+          }
+
+          const prev = parseCore(prevManifest.version);
+          const up = parseCore(upManifest.version);
+          let nextVer;
+          if (cmpCore(up, prev) > 0) {
+            nextVer = `${up.major}.${up.minor}.${up.patch}-team.1`;
+          } else {
+            nextVer = `${prev.major}.${prev.minor}.${prev.patch}-team.${prev.rev + 1}`;
+          }
+
+          // 1. Update plugin.json
+          const manifest = JSON.parse(readFileSync('plugin.json', 'utf8'));
+          manifest.version = nextVer;
+          writeFileSync('plugin.json', `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+          // 2. Update sidecars/panel/package.json
+          const pkgPath = 'sidecars/panel/package.json';
+          const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+          pkg.version = nextVer;
+          writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
+
+          // 3. Re-anchor pricing-catalog.json to this Fork
+          const cat = JSON.parse(readFileSync('pricing-catalog.json', 'utf8'));
+          cat.latestPluginVersion = nextVer;
+          cat.releaseUrl = `https://github.com/${forkRepo}/releases/latest`;
+          cat.downloadUrl = `https://github.com/${forkRepo}/releases/latest/download/agy-monitor.zip`;
+          cat.archiveFallbackUrl = `https://codeload.github.com/${forkRepo}/zip/refs/heads/main`;
+          writeFileSync('pricing-catalog.json', `${JSON.stringify(cat, null, 2)}\n`, 'utf8');
+
+          // 4. Re-anchor OFFICIAL_GITHUB_REPO in config.mjs & test
+          const cfgPath = 'sidecars/panel/backend/config.mjs';
+          const cfg = readFileSync(cfgPath, 'utf8').replace(
+            /export const OFFICIAL_GITHUB_REPO = ['"][^'"]+['"];/,
+            `export const OFFICIAL_GITHUB_REPO = '${forkRepo}';`
+          );
+          writeFileSync(cfgPath, cfg, 'utf8');
+
+          const testPath = 'sidecars/panel/test/cloud-sync-and-update.test.mjs';
+          const testSrc = readFileSync(testPath, 'utf8').replaceAll(process.env.UPSTREAM_REPO, forkRepo);
+          writeFileSync(testPath, testSrc, 'utf8');
+
+          console.log(`Next team version: ${nextVer}`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `next_ver=${nextVer}\n`);
+          EOF
+
+      - name: Build, run full test suite, and pack release zip
+        id: verify
+        if: steps.bump.outputs.next_ver != ''
+        working-directory: sidecars/panel
+        run: |
+          npm run build
+          npm test
+          npm run pack:release
+
+      - name: Open issue on build/test failure
+        if: failure() && steps.bump.outputs.next_ver != ''
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `⚠️ 自动同步上游后构建/测试失败 (目标 v${{ steps.bump.outputs.next_ver }})`,
+              body: `上游合并后构建或单元测试未通过，已自动阻止推送至 main 与发版。\n\n查看详细日志：${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+            });
+
+      - name: Commit, tag, and push to Fork main
+        if: steps.bump.outputs.next_ver != ''
+        run: |
+          NEXT_VER="${{ steps.bump.outputs.next_ver }}"
+          git add -A
+          git commit -m "chore: 自动同步上游更新并发布 v${NEXT_VER}"
+          git tag -a "v${NEXT_VER}" -m "Release v${NEXT_VER}"
+          git push origin main
+          git push origin "v${NEXT_VER}"
+
+      - name: Publish GitHub Release for auto-update
+        if: steps.bump.outputs.next_ver != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.bump.outputs.next_ver }}
+          name: v${{ steps.bump.outputs.next_ver }}
+          files: dist/agy-monitor.zip
+          prerelease: false
+          make_latest: 'true'
+          generate_release_notes: true

@@ -1936,6 +1936,50 @@ export async function triggerPluginUpdate() {
   return res;
 }
 
+export async function bindCloudTeam(inviteLink) {
+  const res = await callSidecarApi('/api/cloud-team/bind', {
+    method: 'POST',
+    body: { inviteLink },
+  });
+  await fetchTelemetry({ force: true });
+  return res;
+}
+
+export async function unbindCloudTeamClient() {
+  const res = await callSidecarApi('/api/cloud-team/unbind', {
+    method: 'POST',
+    body: {},
+  });
+  await fetchTelemetry({ force: true });
+  return res;
+}
+
+export async function setCloudTeamEnabledClient(enabled) {
+  const res = await callSidecarApi('/api/cloud-team/options', {
+    method: 'POST',
+    body: { enabled: Boolean(enabled) },
+  });
+  await fetchTelemetry({ force: true });
+  return res;
+}
+
+export async function syncCloudTeamNowClient({ backfillToday = false } = {}) {
+  const res = await callSidecarApi('/api/cloud-team/sync', {
+    method: 'POST',
+    body: { backfillToday: Boolean(backfillToday) },
+  });
+  await fetchTelemetry({ force: false });
+  return res;
+}
+
+export async function fetchCloudTeamStatsClient({ range = 'month', force = false } = {}) {
+  const tzOffsetMin = -new Date().getTimezoneOffset();
+  return callSidecarApi('/api/cloud-team/stats', {
+    method: 'POST',
+    body: { range, tzOffsetMin, force: Boolean(force) },
+  });
+}
+
 export function startAsyncTelemetryLoop(intervalMs = 2000) {
   stopAsyncTelemetryLoop();
   loopActive = true;

@@ -47,6 +47,7 @@ const BACKEND_MODULE_FILES = [
   '../backend/plugin-updater.mjs',
   '../backend/ls-rpc.mjs',
   '../backend/model-pricing.mjs',
+  '../backend/cloud-team-sync.mjs',
   '../backend/transcript-fallback.mjs',
   '../backend/local-scanner.mjs',
   '../backend/usage-aggregator.mjs',
@@ -200,6 +201,7 @@ export function backendHarness({
       if (norm.endsWith('remote_pricing_cache.json')) return JSON.stringify(state.remoteCatalog);
       if (norm.endsWith('plugin.json')) return JSON.stringify(state.pluginManifest);
       if (norm.endsWith('/.git/config')) return String(state.gitConfigText || '');
+      if (norm.endsWith('cloud_team_state.json') || norm.endsWith('cloud_team_sync.lock')) return 'null';
       if (norm.endsWith('.ps1')) {
         return fs.readFileSync(new URL(`../backend/${path.basename(norm)}`, import.meta.url), 'utf8');
       }
@@ -219,7 +221,7 @@ export function backendHarness({
       if (state.cacheWriteError) throw state.cacheWriteError;
       state.saves.push({path:p,data:JSON.parse(JSON.stringify(data))});
     },
-    homedir:()=>'/test-home',dirname:path.dirname,join:path.join,basename:path.basename,delimiter:path.delimiter,pathToFileURL,fileURLToPath:()=>mainPath,
+    homedir:()=>'/test-home',hostname:()=>'test-host',dirname:path.dirname,join:path.join,basename:path.basename,delimiter:path.delimiter,pathToFileURL,fileURLToPath:()=>mainPath,
     Response:class {constructor(body,options){this.body=body;this.options=options;}},
     SidecarApp:class {page(){} api(){} run(){}},
     fetch:async(url,options={})=>{

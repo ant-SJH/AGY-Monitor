@@ -32,4 +32,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/agy-monitor.zip
+          prerelease: false
+          make_latest: 'true'
           generate_release_notes: true
