@@ -11,6 +11,7 @@ import {
   observeLocalLedgerSnapshot,
   observeRuntimeAccountEmail,
   parseInviteLink,
+  parseMacScutilProxyOutput,
   resolveCanonicalUploadModelId,
   setCloudTeamStoragePathsForTest,
   syncCloudTeamNow,
@@ -48,6 +49,29 @@ test('resolveCanonicalUploadModelId resolves opaque MODEL_PLACEHOLDER_* via dyna
     ),
     'gemini-4-carbon-high'
   );
+});
+
+test('parseMacScutilProxyOutput detects macOS HTTPS and HTTP system proxy settings', () => {
+  const httpsOut = `
+<dictionary> {
+  HTTPEnable : 1
+  HTTPPort : 7890
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7891
+  HTTPSProxy : 127.0.0.1
+}`;
+  assert.equal(parseMacScutilProxyOutput(httpsOut), 'http://127.0.0.1:7891');
+
+  const httpOnlyOut = `
+<dictionary> {
+  HTTPEnable : 1
+  HTTPPort : 6152
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 0
+}`;
+  assert.equal(parseMacScutilProxyOutput(httpOnlyOut), 'http://127.0.0.1:6152');
+  assert.equal(parseMacScutilProxyOutput('HTTPEnable : 0\nHTTPSEnable : 0'), '');
 });
 
 test('cloud-team-sync uploads only bound email steps, skips other accounts, and hot-updates email hash', async (t) => {

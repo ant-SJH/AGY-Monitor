@@ -114,6 +114,51 @@ async function resolveOutboundProxyUrl(targetUrlStr) {
     cachedWinProxy = { checkedAtMs: now, url: detected };
     return detected;
   }
+
+  if (process.platform === 'darwin') {
+    const now = Date.now();
+    if (now - cachedWinProxy.checkedAtMs < 60_000) {
+      return cachedWinProxy.url;
+    }
+    let detected = '';
+    try {
+      const { execFile } = await import('node:child_process');
+      const out = await new Promise((resolve) => {
+        execFile('scutil', ['--proxy'], { timeout: 2500 }, (err, stdout) =>
+          resolve(err ? '' : String(stdout || ''))
+        );
+      });
+      detected = parseMacScutilProxyOutput(out);
+    } catch {
+      detected = '';
+    }
+    cachedWinProxy = { checkedAtMs: now, url: detected };
+    return detected;
+  }
+  return '';
+}
+
+export function parseMacScutilProxyOutput(rawText) {
+  const text = String(rawText || '');
+  if (!text) return '';
+  const readKey = (k) => {
+    const m = text.match(new RegExp(`(?:^|\\r?\\n)\\s*${k}\\s*:\\s*([^\\r\\n]+)`));
+    return m ? m[1].trim() : '';
+  };
+  if (readKey('HTTPSEnable') === '1') {
+    const host = readKey('HTTPSProxy');
+    const port = readKey('HTTPSPort');
+    if (host && port) {
+      return `http://${host}:${port}`;
+    }
+  }
+  if (readKey('HTTPEnable') === '1') {
+    const host = readKey('HTTPProxy');
+    const port = readKey('HTTPPort');
+    if (host && port) {
+      return `http://${host}:${port}`;
+    }
+  }
   return '';
 }
 

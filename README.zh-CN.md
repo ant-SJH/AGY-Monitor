@@ -140,6 +140,18 @@ Expand-Archive -Path "$env:TEMP\agy-monitor.zip" -DestinationPath $pluginsDir -F
 
 </details>
 
+<details>
+<summary>macOS / Linux 一键安装命令</summary>
+
+```bash
+mkdir -p ~/.gemini/config/plugins
+curl -fL "https://github.com/ant-SJH/AGY-Monitor/releases/latest/download/agy-monitor.zip" -o /tmp/agy-monitor.zip
+unzip -o /tmp/agy-monitor.zip -d ~/.gemini/config/plugins
+rm -f /tmp/agy-monitor.zip
+```
+
+</details>
+
 ### 方式二：Git 克隆
 
 ```powershell
