@@ -58,9 +58,35 @@ jobs:
           if git merge --no-edit --no-commit refs/remotes/upstream/main; then
             echo "merged=true" >> "$GITHUB_OUTPUT"
           else
-            echo "merged=false" >> "$GITHUB_OUTPUT"
-            git status --short > /tmp/merge-conflicts.txt || true
-            git merge --abort || true
+            # 自动消解版本号、价格表与前端构建产物的可预期冲突（后续步骤会统一重写版本号、重锚定更新源并重新 build）
+            AUTO_THEIRS_FILES=(
+              "plugin.json"
+              "pricing-catalog.json"
+              "sidecars/panel/package.json"
+              "sidecars/panel/index.html"
+              "sidecars/panel/app.js"
+              "sidecars/panel/styles.css"
+            )
+            for f in "${AUTO_THEIRS_FILES[@]}"; do
+              if git ls-files -u -- "$f" | grep -q .; then
+                git checkout --theirs -- "$f"
+                git add -- "$f"
+              fi
+            done
+
+            REMAINING=$(git diff --name-only --diff-filter=U)
+            if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && [ -z "$REMAINING" ]; then
+              echo "Auto-resolved version/catalog/generated bundle conflicts cleanly."
+              echo "merged=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "merged=false" >> "$GITHUB_OUTPUT"
+              if [ -n "$REMAINING" ]; then
+                printf '%s\n' "$REMAINING" > /tmp/merge-conflicts.txt
+              else
+                git status --short > /tmp/merge-conflicts.txt || true
+              fi
+              git merge --abort || true
+            fi
           fi
 
       - name: Open issue on merge conflict
@@ -99,7 +125,7 @@ jobs:
         id: bump
         if: (steps.check.outputs.has_upstream == 'true' && steps.merge.outputs.merged == 'true') || inputs.force_release == true
         run: |
-          node - <<'EOF'
+          node --input-type=module - <<'EOF'
           import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
           import { execFileSync } from 'node:child_process';
 
