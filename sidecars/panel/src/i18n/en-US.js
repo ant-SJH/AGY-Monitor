@@ -570,6 +570,9 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'team.onlineMeta': '{online}/{total} online',
   'team.selfTag': 'Me',
   'team.online': 'Online',
+  'team.offline': 'Offline',
+  'team.lastSeenAgo': 'Active {time}',
+  'team.neverSeen': 'Never seen',
   'team.estSplit': 'Est. Split',
   'team.noModelUsage': 'No model usage in this period',
 

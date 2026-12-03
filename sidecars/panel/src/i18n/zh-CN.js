@@ -570,6 +570,9 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'team.onlineMeta': '{online}/{total} 在线',
   'team.selfTag': '我',
   'team.online': '在线',
+  'team.offline': '离线',
+  'team.lastSeenAgo': '{time}活跃',
+  'team.neverSeen': '未连接',
   'team.estSplit': '参考分摊',
   'team.noModelUsage': '本周期暂无模型调用明细',
 

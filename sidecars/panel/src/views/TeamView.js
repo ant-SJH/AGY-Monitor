@@ -306,16 +306,39 @@ export const TeamView = defineComponent({
           const color = TEAM_MEMBER_COLORS[idx % TEAM_MEMBER_COLORS.length];
           const isExpanded = expandedMemberIds.has(m.memberId);
           const pct = Number(m.sharePct || 0);
+          const isOnline = Boolean(m.online);
+          const lastSeenLabel = m.lastHeartbeatAtMs
+            ? t('team.lastSeenAgo', { time: fmtRelativeShort(m.lastHeartbeatAtMs) })
+            : t('team.neverSeen');
+          const presenceTitle = isOnline
+            ? m.lastHeartbeatAtMs
+              ? `${t('team.online')} · ${fmtRelativeShort(m.lastHeartbeatAtMs)}`
+              : t('team.online')
+            : `${t('team.offline')} · ${lastSeenLabel}`;
+          const metaLeftParts = [
+            formatCompactTokens(m.totalTokens || 0),
+            t('team.callsCount', { n: Number(m.calls || 0) }),
+          ];
+          if (!isOnline) {
+            metaLeftParts.push(lastSeenLabel);
+          }
           const children = [
             h('div', { className: 'team-member-top' }, [
               h('div', { className: 'team-member-left' }, [
                 h('span', { className: 'team-member-swatch', style: `background:${color};` }),
                 h('span', { className: 'team-member-name', text: m.nickname }),
                 m.isSelf ? h('span', { className: 'team-self-tag', text: t('team.selfTag') }) : null,
-                h('span', {
-                  className: `team-online-dot${m.online ? ' is-online' : ''}`,
-                  title: m.online ? t('team.online') : fmtRelativeShort(m.lastHeartbeatAtMs),
-                }),
+                h(
+                  'span',
+                  {
+                    className: `team-presence-badge${isOnline ? ' is-online' : ' is-offline'}`,
+                    title: presenceTitle,
+                  },
+                  [
+                    h('span', { className: 'team-presence-dot' }),
+                    h('span', { text: isOnline ? t('team.online') : t('team.offline') }),
+                  ]
+                ),
               ]),
               h('div', { className: 'team-member-right text-mono' }, [
                 h('span', { className: 'team-member-cost', text: fmtUsdCompact(m.weightedCostUsd) }),
@@ -330,7 +353,8 @@ export const TeamView = defineComponent({
             ]),
             h('div', { className: 'team-member-meta text-mono' }, [
               h('span', {
-                text: `${formatCompactTokens(m.totalTokens || 0)} · ${t('team.callsCount', { n: Number(m.calls || 0) })}`,
+                className: 'team-member-meta-left',
+                text: metaLeftParts.join(' · '),
               }),
               h('span', {
                 text:
@@ -377,7 +401,7 @@ export const TeamView = defineComponent({
             h(
               'div',
               {
-                className: `team-member-card${m.isSelf ? ' is-self' : ''}`,
+                className: `team-member-card${m.isSelf ? ' is-self' : ''}${isOnline ? ' is-online' : ' is-offline'}`,
                 onClick: () => {
                   if (expandedMemberIds.has(m.memberId)) expandedMemberIds.delete(m.memberId);
                   else expandedMemberIds.add(m.memberId);
