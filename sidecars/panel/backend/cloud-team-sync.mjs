@@ -39,7 +39,8 @@ let saveDebounceTimer = null;
 let syncInFlight = null;
 let pendingRecordsByKey = new Map();
 let teamStatsCache = { key: '', fetchedAtMs: 0, payload: null };
-let cachedWinProxy = { checkedAtMs: 0, url: '' };
+let cachedWinProxy = { checkedAtMs: 0, url: '', fallbackUrl: '' };
+let stickyFallbackProxy = { url: '', untilMs: 0 };
 let lastStepModelResolver = null;
 
 function isLoopbackHost(host) {
@@ -84,6 +85,7 @@ async function resolveOutboundProxyUrl(targetUrlStr) {
       return cachedWinProxy.url;
     }
     let detected = '';
+    let fallbackDetected = '';
     try {
       const { execFile } = await import('node:child_process');
       const out = await new Promise((resolve) => {
@@ -96,7 +98,7 @@ async function resolveOutboundProxyUrl(targetUrlStr) {
       });
       const enabledMatch = out.match(/ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/i);
       const serverMatch = out.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/i);
-      if (enabledMatch && parseInt(enabledMatch[1], 16) === 1 && serverMatch) {
+      if (serverMatch) {
         let srv = serverMatch[1].trim();
         if (srv.includes('=')) {
           const segs = Object.fromEntries(
@@ -105,13 +107,19 @@ async function resolveOutboundProxyUrl(targetUrlStr) {
           srv = (segs.https || segs.http || '').trim();
         }
         if (srv && !/^socks/i.test(srv)) {
-          detected = /^[a-z]+:\/\//i.test(srv) ? srv : `http://${srv}`;
+          const normalized = /^[a-z]+:\/\//i.test(srv) ? srv : `http://${srv}`;
+          if (enabledMatch && parseInt(enabledMatch[1], 16) === 1) {
+            detected = normalized;
+          } else {
+            fallbackDetected = normalized;
+          }
         }
       }
     } catch {
       detected = '';
+      fallbackDetected = '';
     }
-    cachedWinProxy = { checkedAtMs: now, url: detected };
+    cachedWinProxy = { checkedAtMs: now, url: detected, fallbackUrl: fallbackDetected };
     return detected;
   }
 
@@ -121,6 +129,7 @@ async function resolveOutboundProxyUrl(targetUrlStr) {
       return cachedWinProxy.url;
     }
     let detected = '';
+    let fallbackDetected = '';
     try {
       const { execFile } = await import('node:child_process');
       const out = await new Promise((resolve) => {
@@ -129,30 +138,34 @@ async function resolveOutboundProxyUrl(targetUrlStr) {
         );
       });
       detected = parseMacScutilProxyOutput(out);
+      if (!detected) {
+        fallbackDetected = parseMacScutilProxyOutput(out, { allowDisabled: true });
+      }
     } catch {
       detected = '';
+      fallbackDetected = '';
     }
-    cachedWinProxy = { checkedAtMs: now, url: detected };
+    cachedWinProxy = { checkedAtMs: now, url: detected, fallbackUrl: fallbackDetected };
     return detected;
   }
   return '';
 }
 
-export function parseMacScutilProxyOutput(rawText) {
+export function parseMacScutilProxyOutput(rawText, { allowDisabled = false } = {}) {
   const text = String(rawText || '');
   if (!text) return '';
   const readKey = (k) => {
     const m = text.match(new RegExp(`(?:^|\\r?\\n)\\s*${k}\\s*:\\s*([^\\r\\n]+)`));
     return m ? m[1].trim() : '';
   };
-  if (readKey('HTTPSEnable') === '1') {
+  if (allowDisabled || readKey('HTTPSEnable') === '1') {
     const host = readKey('HTTPSProxy');
     const port = readKey('HTTPSPort');
     if (host && port) {
       return `http://${host}:${port}`;
     }
   }
-  if (readKey('HTTPEnable') === '1') {
+  if (allowDisabled || readKey('HTTPEnable') === '1') {
     const host = readKey('HTTPProxy');
     const port = readKey('HTTPPort');
     if (host && port) {
@@ -341,8 +354,33 @@ export async function proxyAwareFetch(urlStr, opts = {}, redirectDepth = 0) {
     } catch {
       // Fallback to direct fetch if proxy fails
     }
+  } else if (stickyFallbackProxy.url && Date.now() < stickyFallbackProxy.untilMs) {
+    try {
+      return await fetchViaHttpProxy(urlStr, stickyFallbackProxy.url, { ...opts, signal: undefined }, redirectDepth);
+    } catch {
+      stickyFallbackProxy = { url: '', untilMs: 0 };
+    }
   }
-  return fetch(urlStr, opts);
+  try {
+    return await fetch(urlStr, opts);
+  } catch (directErr) {
+    const fallbackUrl = !proxyUrl ? cachedWinProxy.fallbackUrl : '';
+    if (fallbackUrl) {
+      try {
+        const res = await fetchViaHttpProxy(
+          urlStr,
+          fallbackUrl,
+          { ...opts, signal: undefined },
+          redirectDepth
+        );
+        stickyFallbackProxy = { url: fallbackUrl, untilMs: Date.now() + 10 * 60_000 };
+        return res;
+      } catch {
+        // Keep original direct error
+      }
+    }
+    throw directErr;
+  }
 }
 
 function getStateFilePath() {
