@@ -611,7 +611,23 @@ function slugifyModelLabel(label) {
 
 function isOpaqueModelPlaceholder(id) {
   const s = String(id || '').trim().toLowerCase();
-  return !s || s === 'unknown' || /^model_placeholder_/i.test(s);
+  return !s || s === 'unknown' || /^model[-_]placeholder[-_]/i.test(s);
+}
+
+export function shouldUploadStepRecord(prevFingerprint, nextFingerprint) {
+  if (!prevFingerprint) return true;
+  if (prevFingerprint === nextFingerprint) return false;
+  const prevStr = String(prevFingerprint);
+  const nextStr = String(nextFingerprint);
+  const prevSep = prevStr.indexOf('|');
+  const nextSep = nextStr.indexOf('|');
+  if (prevSep <= 0 || nextSep <= 0) return true;
+  const prevModel = prevStr.slice(0, prevSep);
+  const nextModel = nextStr.slice(0, nextSep);
+  const prevRest = prevStr.slice(prevSep + 1);
+  const nextRest = nextStr.slice(nextSep + 1);
+  if (prevRest !== nextRest) return true;
+  return isOpaqueModelPlaceholder(prevModel) && !isOpaqueModelPlaceholder(nextModel);
 }
 
 export function resolveCanonicalUploadModelId(mInfo, step) {
@@ -753,7 +769,7 @@ export function observeLocalLedgerSnapshot(cacheStore, resolveStepModel = null, 
 
       const rec = buildStepUploadRecord(cascadeHash, step, appSource, resolver);
       if (!rec) continue;
-      if (st.uploadedSteps[key] !== rec.fingerprint) {
+      if (shouldUploadStepRecord(st.uploadedSteps[key], rec.fingerprint)) {
         nextPending.set(key, rec);
       }
     }

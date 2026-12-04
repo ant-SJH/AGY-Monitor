@@ -15,6 +15,7 @@ import {
   proxyAwareFetch,
   resolveCanonicalUploadModelId,
   setCloudTeamStoragePathsForTest,
+  shouldUploadStepRecord,
   syncCloudTeamNow,
   unbindCloudTeam,
 } from '../backend/cloud-team-sync.mjs';
@@ -284,4 +285,32 @@ test('proxyAwareFetch follows 302 redirects through HTTP proxy and preserves bin
     else process.env.ANTIGRAVITY_LS_ADDRESS = prevLsAddr;
     await new Promise((resolve) => proxyServer.close(resolve));
   }
+});
+
+test('shouldUploadStepRecord prevents model-id ping-pong while allowing placeholder upgrades and token fixes', () => {
+  assert.equal(shouldUploadStepRecord(undefined, 'gemini-4-neon-high|100|0|20|0|0'), true);
+  assert.equal(
+    shouldUploadStepRecord('gemini-4-neon-high|100|0|20|0|0', 'gemini-4-neon-high|100|0|20|0|0'),
+    false
+  );
+  // One-way upgrade from opaque placeholder -> real model
+  assert.equal(
+    shouldUploadStepRecord('model-placeholder-m532|100|0|20|0|0', 'gemini-4-neon-high|100|0|20|0|0'),
+    true
+  );
+  // Never downgrade real model back to placeholder
+  assert.equal(
+    shouldUploadStepRecord('gemini-4-neon-high|100|0|20|0|0', 'model-placeholder-m532|100|0|20|0|0'),
+    false
+  );
+  // Never ping-pong between resolved variants when token counts are identical
+  assert.equal(
+    shouldUploadStepRecord('gemini-4-neon-high|100|0|20|0|0', 'gemini-4-neon|100|0|20|0|0'),
+    false
+  );
+  // Genuine token correction still uploads
+  assert.equal(
+    shouldUploadStepRecord('gemini-4-neon-high|100|0|20|0|0', 'gemini-4-neon-high|150|0|25|0|0'),
+    true
+  );
 });
