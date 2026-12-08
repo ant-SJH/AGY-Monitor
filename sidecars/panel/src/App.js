@@ -273,7 +273,6 @@ export const App = defineComponent({
         if (targetView === 'overview') {
           overviewView.refs?.viewScrollbar?.refresh();
           stepsView?.refs?.refreshStepTableViewport?.();
-          stepsView?.refs?.stepsScroll?.refresh();
         } else if (targetView === 'consumption') {
           consumptionView.refs?.viewScrollbar?.refresh();
         } else if (targetView === 'team') {

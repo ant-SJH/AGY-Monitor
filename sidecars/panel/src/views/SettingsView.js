@@ -7,6 +7,7 @@
 import { defineComponent } from '../core/component.js';
 import {
   normalizeClientFontScale,
+  normalizeClientModernUi,
   normalizeClientThemeAccent,
   normalizeClientUiTheme,
 } from '../core/appearance.js';
@@ -32,7 +33,13 @@ import { ThemeColorPicker } from '../components/settings/ThemeColorPicker.js';
 import { CustomSelect } from '../components/ui/CustomSelect.js';
 import { CustomScrollbar } from '../components/ui/CustomScrollbar.js';
 import { SegmentedControl } from '../components/ui/SegmentedControl.js';
-import { ToggleSwitch } from '../components/ui/ToggleSwitch.js';
+
+function getTeamAutoUploadOptions() {
+  return [
+    { value: 'on', label: t('settings.str.on') },
+    { value: 'off', label: t('settings.str.off') },
+  ];
+}
 
 function getLanguageOptions() {
   return [
@@ -44,8 +51,8 @@ function getLanguageOptions() {
 
 function getUiThemeOptions() {
   return [
-    { value: 'default', label: t('settings.gen.uiThemeDefault') },
     { value: 'liquid_glass', label: t('settings.gen.uiThemeLiquidGlass') },
+    { value: 'default', label: t('settings.gen.uiThemeDefault') },
   ];
 }
 
@@ -68,8 +75,8 @@ function getStepModelDisplayOptions() {
 
 function getMountModeOptions() {
   return [
-    { value: 'dual', label: t('settings.str.mountDual') },
     { value: 'composer', label: t('settings.str.mountComposer') },
+    { value: 'dual', label: t('settings.str.mountDual') },
     { value: 'floating', label: t('settings.str.mountFloating') },
     { value: 'sidebar', label: t('settings.str.mountSidebar') },
   ];
@@ -87,11 +94,11 @@ export const SettingsView = defineComponent({
 
     // --- 常规精简页状态与回调 ---
     let draftLanguage = 'auto';
-    let draftUiTheme = 'default';
+    let draftUiTheme = 'liquid_glass';
     let draftThemeAccent = 'host';
     let draftFontScale = 'md';
     let draftModelDisplayMode = 'short';
-    let draftWindowMountMode = 'dual';
+    let draftWindowMountMode = 'composer';
     let latestSettings = null;
     let latestCloudStatus = null;
     let displayTimer = null;
@@ -189,7 +196,13 @@ export const SettingsView = defineComponent({
         draftUiTheme = nextTheme;
         uiThemeSwitch.setValue(nextTheme);
         refreshScroll();
-        void persistQuickPatch({ uiTheme: nextTheme });
+        const patch =
+          nextTheme === 'liquid_glass' &&
+          latestSettings &&
+          !normalizeClientModernUi(latestSettings.modernUi)
+            ? { uiTheme: nextTheme, modernUi: true }
+            : { uiTheme: nextTheme };
+        void persistQuickPatch(patch);
       },
     });
 
@@ -546,9 +559,10 @@ export const SettingsView = defineComponent({
     const teamSyncMetaEl = h('div', { className: 'settings-team-hint text-mono' });
     const teamErrorEl = h('div', { className: 'settings-team-hint is-error', hidden: true });
     const teamAutoUploadLabelEl = h('label', { text: t('settings.team.autoUploadLabel') });
-    const teamAutoUploadSwitch = ToggleSwitch({
+    const teamAutoUploadSwitch = SegmentedControl({
       modelValue: 'on',
-      preset: 'enable',
+      options: getTeamAutoUploadOptions(),
+      compact: true,
       ariaLabel: t('settings.team.autoUploadLabel'),
       onUpdateModelValue: async (val) => {
         try {
@@ -691,7 +705,9 @@ export const SettingsView = defineComponent({
       if (!settings) return;
       latestSettings = settings;
       draftLanguage = normalizeI18nLanguage(settings.language);
-      draftUiTheme = normalizeClientUiTheme(settings.uiTheme);
+      draftUiTheme = normalizeClientModernUi(settings.modernUi)
+        ? normalizeClientUiTheme(settings.uiTheme)
+        : 'default';
       draftThemeAccent = normalizeClientThemeAccent(settings.themeAccent);
       draftFontScale = normalizeClientFontScale(settings.fontScale);
       draftModelDisplayMode = normalizeClientModelDisplayMode(
@@ -791,7 +807,10 @@ export const SettingsView = defineComponent({
       const hasErr = Boolean(ct.lastSyncError);
       patchAttr(teamErrorEl, 'hidden', !hasErr);
       if (hasErr) patchText(teamErrorEl, ct.lastSyncError);
-      teamAutoUploadSwitch.setProps({ modelValue: ct.enabled !== false ? 'on' : 'off' });
+      teamAutoUploadSwitch.setProps({
+        modelValue: ct.enabled !== false ? 'on' : 'off',
+        options: getTeamAutoUploadOptions(),
+      });
     }
 
     function refreshGeneralLabels() {
