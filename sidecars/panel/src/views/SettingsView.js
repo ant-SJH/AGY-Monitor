@@ -69,7 +69,6 @@ function getStepModelDisplayOptions() {
   return [
     { value: 'short', label: t('settings.oth.modelShort') },
     { value: 'upstream', label: t('settings.oth.modelUpstream') },
-    { value: 'upstream_compact', label: t('settings.oth.modelUpstreamCompact') },
   ];
 }
 

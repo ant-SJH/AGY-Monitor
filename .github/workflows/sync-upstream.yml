@@ -66,6 +66,7 @@ jobs:
               "sidecars/panel/index.html"
               "sidecars/panel/app.js"
               "sidecars/panel/styles.css"
+              "sidecars/panel/test/cloud-sync-and-update.test.mjs"
             )
             for f in "${AUTO_THEIRS_FILES[@]}"; do
               if git ls-files -u -- "$f" | grep -q .; then
