@@ -2,6 +2,30 @@
 
 All notable changes to **AGY Monitor** are documented in this file.
 
+## [1.3.4] - 2026-12
+
+### 更新内容
+
+- **Antigravity Desktop 2.40.0 HTTP 主窗口挂载修复与安全加固**（修复 #5，感谢 @icexxl 反馈）：
+  - 兼容 Antigravity Desktop `2.40.0`（`Electron 44.9.1`）将主窗口目标地址由 `https://127.0.0.1:<port>` 切换为 `http://127.0.0.1:<port>` 的变化，`isAntigravityMainPageTarget()` 同时支持 HTTP/HTTPS 本地回环有效端口并排除 IDE 扩展聊天参数（`extensionView`/`extensionVariant`），同时优先保留显式挂载在 IDE `workbench.html` 祖先链下的子页面。
+  - 新增第二阶段桌面与无祖先 IDE 聊天目标身份核验（`isConfirmedDesktopTarget` / `isConfirmedIdeChatTarget`），在注册端点、授予动态 Origin 权限、预取首帧遥测与注入脚本前完成同源与宿主交叉印证，防止本地开发服务（如 `localhost:3000`）或伪造页面被误注入或污染 IDE 路由。
+  - 保持静态 `isAllowedBridgeOrigin()` 严格不变，按 CDP 端口归属动态管理已验证 HTTP 回环源（含单端口不可达宽限与请求期过期校验、关窗/禁用即时吊销、热重启本机 Hub 预置与单飞快速恢复）；同步加固 `stop()`、`notifySettingChanged()`、实时页面导航守卫及多隧道 SSH Tier-2 远端 RPC 按目标 Origin 校验，并按协议扩展 HTTP-only Hub 的 SSH 分类判断。
+- **2.40.0 宿主界面适配与设置页轻量诊断**：
+  - 顶栏宽度计算优先读取右侧容器实际 `paddingRight`（不再依赖已移除的 `div.h-screen.w-screen`），固定定位备用锚点兼容移除 `top-0` 的 `div.absolute.right-0` 祖先并校验视口交集；输入框挂载新增 `[data-testid="permissions-selector-trigger"]` Tier-1 精确匹配，与新版原生上下文指示器和谐共存。
+  - 保持全局横幅静默，在「偏好设置 → 显示方式」下方新增 12 秒防抖诊断提示（区分等待可挂载窗口与检测到窗口但挂载未成功），并在跨标签页切换时持续跟踪恢复状态。
+
+### What's Changed
+
+- **Antigravity Desktop 2.40.0 HTTP Main-Window Mounting Fix & Security Hardening** (fixes #5, thanks @icexxl):
+  - Restored overlay mounting on Antigravity Desktop `2.40.0` (`Electron 44.9.1`), where main window CDP targets moved from `https://127.0.0.1:<port>` to `http://127.0.0.1:<port>`: updated `isAntigravityMainPageTarget()` to accept validated HTTP/HTTPS loopback targets while excluding `extensionView`/`extensionVariant` query parameters, and preserved parent-linked IDE `workbench.html` child pages.
+  - Added Stage-2 identity verification (`isConfirmedDesktopTarget` / `isConfirmedIdeChatTarget`) before remote endpoint registration, dynamic Origin authorization, telemetry prefetch, and script injection so unrelated local HTTP dev servers (e.g. `localhost:3000`) or spoofed unanchored pages never receive tokens, telemetry, or IDE route association.
+  - Kept static `isAllowedBridgeOrigin()` strict and replaced the dynamic allowlist with per-CDP-port managed HTTP Origin entries featuring request-time grace expiry, immediate revocation on close/disable, and hot-restart recovery via live Hub seeding plus bounded single-flight discovery; hardened `stop()`, `notifySettingChanged()`, live navigation guards across all sensitive CDP operations, per-target SSH failover Origin binding, and protocol-aware HTTP-only Hub classification.
+- **2.40.0 Host DOM Hardening & Settings Mount Diagnostics**:
+  - Updated titlebar width measurement to prioritize computed `rightGroup` `paddingRight` (no longer relying on the removed `div.h-screen.w-screen`), extended `findNativeTopRightAnchor()` for `div.absolute.right-0` wrappers without `top-0` with viewport-intersection checks, and added an exact Tier-1 `[data-testid="permissions-selector-trigger"]` composer anchor coexisting cleanly with the new native context indicator.
+  - Kept the global banner quiet for `no_targets` and added a 12-second debounced diagnostic hint under Preferences → Display Mode distinguishing waiting-for-window vs. mount-failed states, tracking bridge recovery across tab switches.
+
+[Full Changelog](https://github.com/infinitex233/AGY-Monitor/compare/v1.3.3...v1.3.4)
+
 ## [1.3.3] - 2026-12
 
 ### 更新内容

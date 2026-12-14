@@ -1512,18 +1512,32 @@ export function mountWindowOverlay() {
             const auxOpen =
               typeof document.querySelector === 'function' &&
               Boolean(document.querySelector('[data-testid="aux-pane-sash"]'));
-            const root =
-              typeof document.querySelector === 'function'
-                ? document.querySelector('div.h-screen.w-screen')
-                : null;
-            const rightClusterVar =
-              root?.style?.getPropertyValue?.('--right-cluster-width')?.trim() || '';
-            if (auxOpen) {
+            let computedPadRight = 0;
+            let rightClusterVar = '';
+            if (typeof window.getComputedStyle === 'function') {
+              try {
+                const rgStyle = window.getComputedStyle(rightGroup);
+                computedPadRight = parseFloat(rgStyle?.paddingRight) || 0;
+                rightClusterVar = String(
+                  rgStyle?.getPropertyValue?.('--right-cluster-width') || ''
+                ).trim();
+              } catch {
+                computedPadRight = 0;
+              }
+            }
+            if (!rightClusterVar && typeof document.querySelector === 'function') {
+              const root = document.querySelector('div.h-screen.w-screen');
+              rightClusterVar =
+                root?.style?.getPropertyValue?.('--right-cluster-width')?.trim() || '';
+            }
+            if (computedPadRight > 0) {
+              rightPad = computedPadRight;
+            } else if (auxOpen) {
               rightPad = 8;
             } else if (rightClusterVar) {
               rightPad = Math.max(8, (parseFloat(rightClusterVar) || 44) - 4);
-            } else if (typeof window.getComputedStyle === 'function') {
-              rightPad = parseFloat(window.getComputedStyle(rightGroup).paddingRight) || 0;
+            } else {
+              rightPad = 8;
             }
             if (rightGroup.children) {
               let sum = 0;

@@ -1726,6 +1726,8 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'settings.bridge.dismissAria': '暂时关闭提示',
   'settings.bridge.copyFlagBtn': '复制 {cmd}',
   'settings.bridge.copiedBtn': '已复制启动参数',
+  'settings.bridge.diagWaitingWindow': '已连接客户端调试端口，正在等待可挂载的主窗口。',
+  'settings.bridge.diagMountFailed': '已检测到主窗口，但暂未成功挂载。',
   'settings.str.show': '显示',
   'settings.str.hide': '隐藏',
   'settings.str.on': '开启',
@@ -2290,6 +2292,8 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.bridge.dismissAria': 'Dismiss notice for now',
   'settings.bridge.copyFlagBtn': 'Copy {cmd}',
   'settings.bridge.copiedBtn': 'Copied to Clipboard',
+  'settings.bridge.diagWaitingWindow': 'Connected to the client debug port; waiting for a mountable main window.',
+  'settings.bridge.diagMountFailed': 'Main window detected, but mounting has not succeeded yet.',
   'settings.str.show': 'Show',
   'settings.str.hide': 'Hide',
   'settings.str.on': 'On',
@@ -8436,7 +8440,8 @@ function isEquivalentTelemetry(prev, next) {
     Boolean(pWb?.argvConfigured) !== Boolean(nWb?.argvConfigured) ||
     Boolean(pWb?.launcherConfigured) !== Boolean(nWb?.launcherConfigured) ||
     Boolean(pWb?.canRelaunch) !== Boolean(nWb?.canRelaunch) ||
-    Number(pWb?.aliveCount || 0) !== Number(nWb?.aliveCount || 0)
+    Number(pWb?.aliveCount || 0) !== Number(nWb?.aliveCount || 0) ||
+    Number(pWb?.targets || 0) !== Number(nWb?.targets || 0)
   ) {
     return false;
   }
@@ -24643,6 +24648,7 @@ const SettingsView = defineComponent({
     let draftWindowMountMode = 'composer';
     let latestSettings = null;
     let latestCloudStatus = null;
+    let latestWindowBridge = null;
     let displayTimer = null;
     let displaySaveSeq = 0;
     let maintTimer = null;
@@ -24650,6 +24656,9 @@ const SettingsView = defineComponent({
     let resetConfirmArmed = false;
     let isRebuilding = false;
     let isResetting = false;
+    let noTargetsSinceMs = 0;
+    let noTargetsDiagTimer = null;
+    const NO_TARGETS_DIAG_DELAY_MS = 12_000;
 
     const displayStatusText = h('span', {
       className: 'text-muted',
@@ -24794,6 +24803,7 @@ const SettingsView = defineComponent({
         const nextMode = normalizeClientWindowMountMode(val);
         draftWindowMountMode = nextMode;
         windowMountSelect.setValue(nextMode);
+        renderBridgeMountDiag(latestWindowBridge);
         refreshScroll();
         void persistQuickPatch({
           windowMountMode: nextMode,
@@ -24801,6 +24811,14 @@ const SettingsView = defineComponent({
         });
       },
     });
+
+    const mountDiagIcon = createSvgIcon('clock', { size: 12 });
+    const mountDiagText = h('span', { className: 'settings-mount-diag-text', text: '' });
+    const mountDiagRow = h(
+      'div',
+      { className: 'settings-mount-diag', role: 'status', hidden: true },
+      [mountDiagIcon, mountDiagText]
+    );
 
     const appearancePanel = h('section', { className: 'panel' }, [
       h('div', { className: 'panel-header' }, [
@@ -24816,6 +24834,7 @@ const SettingsView = defineComponent({
       h('div', { className: 'form-row' }, [fontLabelEl, fontScaleSwitch.el]),
       h('div', { className: 'form-row' }, [modelFormatLabelEl, stepModelSelect.el]),
       h('div', { className: 'form-row' }, [mountModeLabelEl, windowMountSelect.el]),
+      mountDiagRow,
     ]);
 
     // Card 2: 数据与维护 (版本与价格同步 + 重建缓存 / 恢复默认)
@@ -25284,6 +25303,57 @@ const SettingsView = defineComponent({
       });
     }
 
+    function clearNoTargetsDiagTimer() {
+      if (noTargetsDiagTimer) {
+        clearTimeout(noTargetsDiagTimer);
+        noTargetsDiagTimer = null;
+      }
+    }
+
+    function renderBridgeMountDiag(wb) {
+      latestWindowBridge = wb || null;
+      const state = String(wb?.state || '').trim();
+      const targets = Number(wb?.targets || 0);
+      const isNoTargets =
+        draftWindowMountMode !== 'sidebar' &&
+        wb?.enabled !== false &&
+        state === 'no_targets';
+
+      if (!isNoTargets) {
+        noTargetsSinceMs = 0;
+        clearNoTargetsDiagTimer();
+        patchAttr(mountDiagRow, 'hidden', true);
+        patchText(mountDiagText, '');
+        return;
+      }
+
+      const nowMs = Date.now();
+      if (!noTargetsSinceMs) {
+        noTargetsSinceMs = nowMs;
+      }
+      const elapsedMs = nowMs - noTargetsSinceMs;
+      if (elapsedMs < NO_TARGETS_DIAG_DELAY_MS) {
+        patchAttr(mountDiagRow, 'hidden', true);
+        if (!noTargetsDiagTimer) {
+          noTargetsDiagTimer = setTimeout(() => {
+            noTargetsDiagTimer = null;
+            renderBridgeMountDiag(latestWindowBridge);
+            refreshScroll();
+          }, Math.max(50, NO_TARGETS_DIAG_DELAY_MS - elapsedMs));
+        }
+        return;
+      }
+
+      clearNoTargetsDiagTimer();
+      patchSvgIcon(mountDiagIcon, targets > 0 ? 'warning' : 'clock');
+      patchText(
+        mountDiagText,
+        targets > 0 ? t('settings.bridge.diagMountFailed') : t('settings.bridge.diagWaitingWindow')
+      );
+      patchClasses(mountDiagRow, { 'is-warn': targets > 0 });
+      patchAttr(mountDiagRow, 'hidden', false);
+    }
+
     function renderCloudStatus(cs) {
       if (!cs) return;
       latestCloudStatus = cs;
@@ -25417,6 +25487,7 @@ const SettingsView = defineComponent({
         unbindConfirmArmed ? t('settings.team.unbindConfirmBtn') : t('settings.team.unbindBtn')
       );
       renderCloudTeamStatus(latestCloudTeam);
+      renderBridgeMountDiag(latestWindowBridge);
     }
 
     viewScrollbar = CustomScrollbar({
@@ -25426,13 +25497,26 @@ const SettingsView = defineComponent({
 
     const rootEl = h('div', { className: 'settings-view-root' }, [viewScrollbar.el]);
 
+    function syncBridgeStateAlways() {
+      const telemetry = telemetryStore.getState().telemetry;
+      if (telemetry?.settings) {
+        draftWindowMountMode = normalizeClientWindowMountMode(
+          telemetry.settings.windowMountMode,
+          telemetry.settings.enableWindowOverlay
+        );
+      }
+      renderBridgeMountDiag(telemetry?.windowBridge);
+    }
+
     function syncActiveTab() {
+      syncBridgeStateAlways();
       const ui = uiStore.getState();
       if (getVisibleMonitorView(ui) !== 'settings') return;
       const telemetry = telemetryStore.getState().telemetry;
       if (telemetry?.settings) renderGeneralSettings(telemetry.settings);
       if (telemetry?.cloudStatus) renderCloudStatus(telemetry.cloudStatus);
       renderCloudTeamStatus(telemetry?.cloudTeam);
+      renderBridgeMountDiag(telemetry?.windowBridge);
       refreshScroll();
     }
 
@@ -25443,6 +25527,7 @@ const SettingsView = defineComponent({
         settings: st.telemetry?.settings,
         cloudStatus: st.telemetry?.cloudStatus,
         cloudTeam: st.telemetry?.cloudTeam,
+        windowBridge: st.telemetry?.windowBridge,
       }),
       syncActiveTab
     );
@@ -25465,6 +25550,7 @@ const SettingsView = defineComponent({
       if (maintTimer) clearTimeout(maintTimer);
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
       if (unbindConfirmTimer) clearTimeout(unbindConfirmTimer);
+      clearNoTargetsDiagTimer();
       unsubTelemetry();
       unsubUi();
       unsubI18n();
@@ -25971,7 +26057,8 @@ const COMPOSER_MODE_EXACT_RE = /^(?:auto|自动)$/i;
 const COMPOSER_MODE_TEXT_RE =
   /^(?:auto|ask|manual|supervised|autonomous|always\s*allow|turbo|safe|yolo|plan|planning|act|review|confirm|normal|fast|自动|询问|始终询问|手动|始终允许|受控|规划|快速)(?:\s*(?:mode|模式))?$/i;
 const COMPOSER_MODE_ATTR_RE =
-  /\b(?:auto(?:nomy|matic)?|execution[-_]?mode|agent[-_]?mode|permission|approval|hitl|policy|mode[-_]?selector|mode[-_]?picker)\b|自动|执行模式|权限模式|审批/i;
+  /\b(?:auto(?:nomy|matic)?|execution[-_]?mode|agent[-_]?mode|permissions?|approval|hitl|policy|mode[-_]?selector|mode[-_]?picker)\b|自动|执行模式|权限模式|审批/i;
+const COMPOSER_PERMISSIONS_TESTID = 'permissions-selector-trigger';
 const COMPOSER_ICON_FONT_CLASS_RE =
   /\b(?:codicon|material-symbols(?:-\w+)?|material-icons(?:-\w+)?|lucide(?:-\w+)?)\b/i;
 
@@ -26367,7 +26454,12 @@ function pickAutoButtonFromRow(bottomRowBtns, containerRect, options = undefined
     ...bottomRowBtns.filter((b) => b.centerX < rightSplitX),
   ];
 
-  // Tier 1: 精确文本 Auto / 自动 匹配
+  // Tier 1: Antigravity 2.40.0+ 精确权限按钮 testid 或精确文本 Auto / 自动 匹配
+  for (const item of rightFirst) {
+    if (item.btn?.getAttribute?.('data-testid') === COMPOSER_PERMISSIONS_TESTID) {
+      return { btn: item.btn, tier: 1 };
+    }
+  }
   for (const item of rightFirst) {
     if (COMPOSER_MODE_EXACT_RE.test(item.cleanText)) {
       return { btn: item.btn, tier: 1 };
@@ -26553,6 +26645,7 @@ function findHostComposerAutoTarget(capsuleNode = null, portalNode = null, patch
       const attr = `${btn.getAttribute?.('data-testid') || ''} ${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''}`.trim();
       const itemProbe = { cleanText: clean, attrText: attr };
       const isModeBtn =
+        btn.getAttribute?.('data-testid') === COMPOSER_PERMISSIONS_TESTID ||
         COMPOSER_MODE_EXACT_RE.test(clean) ||
         (!isComposerModelButtonItem(itemProbe) &&
           ((clean && COMPOSER_MODE_TEXT_RE.test(clean)) || (attr && COMPOSER_MODE_ATTR_RE.test(attr))));
@@ -26699,6 +26792,17 @@ function resolveActiveDockTarget(options = undefined) {
   };
 }
 
+function isTopRightAnchorContainer(el) {
+  if (!el) return false;
+  if (el.getBoundingClientRect) {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < 64 && r.height <= 80)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function findNativeTopRightAnchor() {
   try {
     if (typeof document === 'undefined' || typeof document.querySelector !== 'function') {
@@ -26706,7 +26810,13 @@ function findNativeTopRightAnchor() {
     }
     const auxToggle = document.querySelector('[data-testid="toggle-aux-sidebar"]');
     if (auxToggle?.closest) {
-      return auxToggle.closest('div.absolute.right-0.top-0') || auxToggle;
+      const topContainer =
+        auxToggle.closest('div.absolute.right-0.top-0') ||
+        auxToggle.closest('div.absolute.right-0');
+      if (topContainer && isTopRightAnchorContainer(topContainer)) {
+        return topContainer;
+      }
+      return auxToggle;
     }
     const candidates = document.querySelectorAll('button, a, [role="button"]');
     for (const btn of candidates) {
@@ -26718,7 +26828,8 @@ function findNativeTopRightAnchor() {
         return btn.closest?.('div.flex.items-center, div.absolute.right-0') || btn;
       }
     }
-    return document.querySelector('div.absolute.right-0.top-0');
+    const fallbackRight = document.querySelector('div.absolute.right-0.top-0');
+    return fallbackRight && isTopRightAnchorContainer(fallbackRight) ? fallbackRight : null;
   } catch {
     return null;
   }
@@ -28588,18 +28699,32 @@ function mountWindowOverlay() {
             const auxOpen =
               typeof document.querySelector === 'function' &&
               Boolean(document.querySelector('[data-testid="aux-pane-sash"]'));
-            const root =
-              typeof document.querySelector === 'function'
-                ? document.querySelector('div.h-screen.w-screen')
-                : null;
-            const rightClusterVar =
-              root?.style?.getPropertyValue?.('--right-cluster-width')?.trim() || '';
-            if (auxOpen) {
+            let computedPadRight = 0;
+            let rightClusterVar = '';
+            if (typeof window.getComputedStyle === 'function') {
+              try {
+                const rgStyle = window.getComputedStyle(rightGroup);
+                computedPadRight = parseFloat(rgStyle?.paddingRight) || 0;
+                rightClusterVar = String(
+                  rgStyle?.getPropertyValue?.('--right-cluster-width') || ''
+                ).trim();
+              } catch {
+                computedPadRight = 0;
+              }
+            }
+            if (!rightClusterVar && typeof document.querySelector === 'function') {
+              const root = document.querySelector('div.h-screen.w-screen');
+              rightClusterVar =
+                root?.style?.getPropertyValue?.('--right-cluster-width')?.trim() || '';
+            }
+            if (computedPadRight > 0) {
+              rightPad = computedPadRight;
+            } else if (auxOpen) {
               rightPad = 8;
             } else if (rightClusterVar) {
               rightPad = Math.max(8, (parseFloat(rightClusterVar) || 44) - 4);
-            } else if (typeof window.getComputedStyle === 'function') {
-              rightPad = parseFloat(window.getComputedStyle(rightGroup).paddingRight) || 0;
+            } else {
+              rightPad = 8;
             }
             if (rightGroup.children) {
               let sum = 0;

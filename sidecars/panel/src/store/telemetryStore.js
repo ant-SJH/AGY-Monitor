@@ -606,7 +606,8 @@ export function isEquivalentTelemetry(prev, next) {
     Boolean(pWb?.argvConfigured) !== Boolean(nWb?.argvConfigured) ||
     Boolean(pWb?.launcherConfigured) !== Boolean(nWb?.launcherConfigured) ||
     Boolean(pWb?.canRelaunch) !== Boolean(nWb?.canRelaunch) ||
-    Number(pWb?.aliveCount || 0) !== Number(nWb?.aliveCount || 0)
+    Number(pWb?.aliveCount || 0) !== Number(nWb?.aliveCount || 0) ||
+    Number(pWb?.targets || 0) !== Number(nWb?.targets || 0)
   ) {
     return false;
   }

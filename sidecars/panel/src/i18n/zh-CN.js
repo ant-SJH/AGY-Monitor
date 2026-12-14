@@ -402,6 +402,8 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'settings.bridge.dismissAria': '暂时关闭提示',
   'settings.bridge.copyFlagBtn': '复制 {cmd}',
   'settings.bridge.copiedBtn': '已复制启动参数',
+  'settings.bridge.diagWaitingWindow': '已连接客户端调试端口，正在等待可挂载的主窗口。',
+  'settings.bridge.diagMountFailed': '已检测到主窗口，但暂未成功挂载。',
   'settings.str.show': '显示',
   'settings.str.hide': '隐藏',
   'settings.str.on': '开启',

@@ -402,6 +402,8 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.bridge.dismissAria': 'Dismiss notice for now',
   'settings.bridge.copyFlagBtn': 'Copy {cmd}',
   'settings.bridge.copiedBtn': 'Copied to Clipboard',
+  'settings.bridge.diagWaitingWindow': 'Connected to the client debug port; waiting for a mountable main window.',
+  'settings.bridge.diagMountFailed': 'Main window detected, but mounting has not succeeded yet.',
   'settings.str.show': 'Show',
   'settings.str.hide': 'Hide',
   'settings.str.on': 'On',
