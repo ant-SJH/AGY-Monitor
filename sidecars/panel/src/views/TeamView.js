@@ -479,24 +479,28 @@ export const TeamView = defineComponent({
       renderBody();
     }
 
+    function handleTeamViewVisible() {
+      const ct = telemetryStore.getState().telemetry?.cloudTeam;
+      if (ct?.bound && Number(ct.pendingCount || 0) > 0 && !isSyncing) {
+        isSyncing = true;
+        patchClasses(syncNowBtn, { 'is-spinning': true });
+        void syncCloudTeamNowClient()
+          .catch(() => {})
+          .finally(() => {
+            isSyncing = false;
+            patchClasses(syncNowBtn, { 'is-spinning': false });
+            void loadTeamStats({ force: true });
+          });
+      } else {
+        void loadTeamStats({ force: false });
+      }
+    }
+
     const unsubUi = uiStore.subscribe(
       (st) => getVisibleMonitorView(st),
       (view) => {
         if (view === 'team') {
-          const ct = telemetryStore.getState().telemetry?.cloudTeam;
-          if (ct?.bound && Number(ct.pendingCount || 0) > 0 && !isSyncing) {
-            isSyncing = true;
-            patchClasses(syncNowBtn, { 'is-spinning': true });
-            void syncCloudTeamNowClient()
-              .catch(() => {})
-              .finally(() => {
-                isSyncing = false;
-                patchClasses(syncNowBtn, { 'is-spinning': false });
-                void loadTeamStats({ force: true });
-              });
-          } else {
-            void loadTeamStats({ force: false });
-          }
+          handleTeamViewVisible();
         }
       }
     );
@@ -522,6 +526,9 @@ export const TeamView = defineComponent({
     );
 
     renderBody();
+    if (getVisibleMonitorView(uiStore.getState()) === 'team') {
+      handleTeamViewVisible();
+    }
 
     onCleanup(() => {
       unsubUi();

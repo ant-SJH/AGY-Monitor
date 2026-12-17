@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 export async function startBridgeDaemon() {
   const [
     { bootBundleVersion, bootWindowBridgeRuntime, setStandalonePortListener },
-    { SETTINGS_FILE, computeRuntimeCodeVersion, loadSettings, normalizeStandalonePort, pluginUpdateState },
+    { SETTINGS_FILE, computeRuntimeCodeVersion, loadSettings, normalizeStandalonePort, pluginUpdateState, watchRuntimeCodeChanges },
     { createStandaloneWebServer, parseStandaloneCliArgs },
     { startCloudTeamSyncScheduler },
     { buildTelemetryPayload },
@@ -51,6 +51,7 @@ export async function startBridgeDaemon() {
     triggerRefreshFn: () => buildTelemetryPayload('', false, { range: 'today' }),
   });
 
+  const stopCodeWatch = watchRuntimeCodeChanges();
   const driftWatchTimer = setInterval(() => {
     if (shuttingDown || pluginUpdateState.isUpdating) return;
     try {
@@ -122,6 +123,7 @@ export async function startBridgeDaemon() {
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(driftWatchTimer);
+    stopCodeWatch();
     if (envPinnedPort === null) unwatchFile(SETTINGS_FILE, reconcilePersistedPort);
     setStandalonePortListener(null);
     const forceTimer = setTimeout(() => {
