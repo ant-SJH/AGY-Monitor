@@ -191,7 +191,7 @@ test('Gemini-only 5H & weekly cycle estimator excludes previous cycles and Claud
   assert.ok(wk1.estTotalUsd > 178 && wk1.estTotalUsd < 182);
   assert.ok(wk1.estRemainingUsd > 160 && wk1.estRemainingUsd < 164);
 
-  // Live delta slope update: add $6 Gemini step, weekly drops 0.90 -> 0.85 (delta 5% => $6 / 0.05 = $120)
+  // Add another $6 Gemini step -> 5H has $12 / 50% = $24; weekly has $24 / 15% = $160
   stepsA.push({
     stepIndex: 4,
     createdAtMs: nowMs - 5 * 60_000,
@@ -222,10 +222,10 @@ test('Gemini-only 5H & weekly cycle estimator excludes previous cycles and Claud
     },
     nowMs,
   });
-  assert.equal(sum2.geminiQuota.fiveHour.estimateSource, 'delta');
-  assert.ok(sum2.geminiQuota.fiveHour.estTotalUsd > 19 && sum2.geminiQuota.fiveHour.estTotalUsd < 21);
-  assert.equal(sum2.geminiQuota.weekly.estimateSource, 'delta');
-  assert.ok(sum2.geminiQuota.weekly.estTotalUsd > 118 && sum2.geminiQuota.weekly.estTotalUsd < 122);
+  assert.equal(sum2.geminiQuota.fiveHour.estimateSource, 'window');
+  assert.ok(sum2.geminiQuota.fiveHour.estTotalUsd > 23 && sum2.geminiQuota.fiveHour.estTotalUsd < 25);
+  assert.equal(sum2.geminiQuota.weekly.estimateSource, 'window');
+  assert.ok(sum2.geminiQuota.weekly.estTotalUsd > 158 && sum2.geminiQuota.weekly.estTotalUsd < 162);
 
   // Fresh cycle reset: new resetTime with remainingFraction=1.0 -> estTotalUsd must be null (no carryover from old cycle!)
   const nextFiveHourIso = new Date(nowMs + 5 * 3_600_000).toISOString();

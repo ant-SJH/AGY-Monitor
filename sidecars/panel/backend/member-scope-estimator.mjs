@@ -619,18 +619,8 @@ function computeGeminiCycleEstimate({
   let estTotalTokens = null;
   let estimateSource = 'pending';
 
-  // Priority 1: Live delta slope inside current cycle (immune to partial pre-install spend)
-  if (deltaFraction >= MIN_FRACTION_FOR_EST && deltaUsd > 0) {
-    const candidate = clampSaneUsd(deltaUsd / deltaFraction, minSaneUsd, maxSaneUsd);
-    if (candidate !== null) {
-      estTotalUsd = candidate;
-      estTotalTokens = Math.round(deltaTokens / deltaFraction);
-      estimateSource = 'delta';
-    }
-  }
-
-  // Priority 2: Current cycle actual spend / usedFraction (strictly current cycle only)
-  if (estTotalUsd === null && usedFraction >= MIN_FRACTION_FOR_EST && cycleUsedUsd > 0) {
+  // Direct cycle formula: current cycle actual spend / usedFraction (strictly current cycle only)
+  if (usedFraction >= MIN_FRACTION_FOR_EST && cycleUsedUsd > 0) {
     const candidate = clampSaneUsd(cycleUsedUsd / usedFraction, minSaneUsd, maxSaneUsd);
     if (candidate !== null) {
       estTotalUsd = candidate;
