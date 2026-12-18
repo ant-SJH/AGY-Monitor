@@ -172,6 +172,7 @@ test('Gemini-only 5H & weekly cycle estimator excludes previous cycles and Claud
 
   assert.equal(sum1.ok, true);
   assert.equal(sum1.available, true);
+  assert.equal(sum1.account.accountLabel, 'accountA');
 
   // 5H: only stepIndex 2 ($6.00) counts; usedPct = 20% -> est5hTotalUsd = $30, remaining = $24
   const fh1 = sum1.geminiQuota.fiveHour;

@@ -1298,12 +1298,10 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'cons.acctQuotaTitle': 'Gemini 额度预估',
 'cons.acct5hTitle': '5H 窗口',
 'cons.acctWeekTitle': '周额度',
-'cons.acctRemainPct': '剩 {pct}%',
 'cons.acctResetIn': '{time} 后重置',
 'cons.acctEstPending': '待推算',
-'cons.acctEstRemain': '剩 ~{remain}',
-'cons.acctCycleUsed': '本周期已用 {used} · {tokens}',
-'cons.acctCycleIdle': '本周期尚无 Gemini 消耗',
+'cons.acctCycleUsed': '已用 {used}',
+'cons.acctCycleIdle': '已用 $0.00',
 'cons.acctSrcDelta': '按本周期实时斜率 Δ{usd} / Δ{pct}% 推算',
 'cons.acctSrcWindow': '按本周期已用 {usd} / 已用 {pct}% 推算',
 'cons.acctNoData': '暂未获取到本周期额度',
@@ -1833,12 +1831,10 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'cons.acctQuotaTitle': 'Gemini Quota Estimate',
 'cons.acct5hTitle': '5H Window',
 'cons.acctWeekTitle': 'Weekly Limit',
-'cons.acctRemainPct': '{pct}% left',
 'cons.acctResetIn': 'Resets in {time}',
 'cons.acctEstPending': 'Estimating',
-'cons.acctEstRemain': '~{remain} left',
-'cons.acctCycleUsed': 'Cycle used {used} · {tokens}',
-'cons.acctCycleIdle': 'No Gemini usage in this cycle',
+'cons.acctCycleUsed': 'Used {used}',
+'cons.acctCycleIdle': 'Used $0.00',
 'cons.acctSrcDelta': 'Estimated from live slope Δ{usd} / Δ{pct}%',
 'cons.acctSrcWindow': 'Estimated from cycle spend {usd} / {pct}% used',
 'cons.acctNoData': 'Quota data unavailable',
@@ -21611,20 +21607,19 @@ function createQuotaColumn(labelKey) {
 const labelEl = h('span', { className: 'cons-quota-label', text: t(labelKey) });
 const resetEl = h('span', { className: 'cons-quota-reset text-mono', text: '' });
 const totalEl = h('strong', { className: 'cons-quota-total text-mono', text: t('cons.acctEstPending') });
-const remainEl = h('span', { className: 'cons-quota-remain text-mono', text: '' });
-const pctEl = h('span', { className: 'cons-acct-pct-pill is-ok text-mono', text: '--' });
+const pctEl = h('span', { className: 'cons-acct-pct-text is-ok text-mono', text: '0%' });
 const barFillEl = h('div', { className: 'cons-acct-bar-fill is-ok', style: 'width:0%;' });
 const footEl = h('div', { className: 'cons-quota-foot text-mono', text: '' });
 const el = h('div', { className: 'cons-quota-col' }, [
 h('div', { className: 'cons-quota-row-top' }, [labelEl, resetEl]),
-h('div', { className: 'cons-quota-row-hero' }, [
-h('span', { className: 'cons-quota-hero-nums' }, [totalEl, remainEl]),
+h('div', { className: 'cons-quota-row-hero' }, [totalEl]),
+h('div', { className: 'cons-quota-bar-row' }, [
+h('div', { className: 'cons-acct-bar' }, [barFillEl]),
 pctEl,
 ]),
-h('div', { className: 'cons-acct-bar' }, [barFillEl]),
 footEl,
 ]);
-return { el, labelEl, resetEl, totalEl, remainEl, pctEl, barFillEl, footEl };
+return { el, labelEl, resetEl, totalEl, pctEl, barFillEl, footEl };
 }
 const quota5hCol = createQuotaColumn('cons.acct5hTitle');
 const quotaWeekCol = createQuotaColumn('cons.acctWeekTitle');
@@ -21639,11 +21634,12 @@ acctQuotaTierBadgeEl,
 h('div', { className: 'cons-quota-matrix' }, [quota5hCol.el, quotaWeekCol.el]),
 ]);
 function syncAccountScopePill() {
-const avail = Boolean(accountScopeData?.available && accountScopeData?.account?.emailMasked);
+const acctInfo = accountScopeData?.account;
+const displayLabel = acctInfo?.accountLabel || acctInfo?.emailMasked || '';
+const avail = Boolean(accountScopeData?.available && displayLabel);
 patchAttr(accountScopeBtn, 'hidden', !avail);
 if (!avail) return;
-const acctInfo = accountScopeData.account;
-patchText(accountEmailEl, acctInfo.emailMasked);
+patchText(accountEmailEl, displayLabel);
 const hasTier = Boolean(acctInfo.tierShort);
 patchAttr(accountTierEl, 'hidden', !hasTier);
 if (hasTier) patchText(accountTierEl, acctInfo.tierShort);
@@ -21659,7 +21655,6 @@ function renderQuotaColumn(col, est) {
 if (!est || !est.available) {
 patchText(col.resetEl, '');
 patchText(col.totalEl, '--');
-patchText(col.remainEl, '');
 patchText(col.pctEl, '--');
 patchClasses(col.pctEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
 col.barFillEl.style.width = '0%';
@@ -21669,7 +21664,6 @@ patchAttr(col.el, 'title', null);
 return;
 }
 const usedPct = Math.max(0, Math.min(100, Number(est.usedPct || 0)));
-const remainPct = Math.max(0, Math.min(100, Number(est.remainingPct ?? 100 - usedPct)));
 const tone = resolveQuotaToneClass(usedPct);
 patchText(
 col.resetEl,
@@ -21677,14 +21671,13 @@ est.msUntilReset > 0
 ? t('cons.acctResetIn', { time: formatDurationShortMs(est.msUntilReset) })
 : ''
 );
-if (est.estTotalUsd !== null && est.estTotalUsd !== undefined) {
-patchText(col.totalEl, `~${formatUsd(est.estTotalUsd)}`);
-patchText(col.remainEl, t('cons.acctEstRemain', { remain: formatUsd(est.estRemainingUsd || 0) }));
-} else {
-patchText(col.totalEl, t('cons.acctEstPending'));
-patchText(col.remainEl, '');
-}
-patchText(col.pctEl, t('cons.acctRemainPct', { pct: remainPct.toFixed(1) }));
+patchText(
+col.totalEl,
+est.estTotalUsd !== null && est.estTotalUsd !== undefined
+? `~${formatUsd(est.estTotalUsd)}`
+: t('cons.acctEstPending')
+);
+patchText(col.pctEl, `${usedPct.toFixed(1)}%`);
 patchClasses(col.pctEl, {
 'is-ok': tone === 'is-ok',
 'is-warn': tone === 'is-warn',
@@ -21699,10 +21692,7 @@ patchClasses(col.barFillEl, {
 patchText(
 col.footEl,
 est.cycleCalls > 0
-? t('cons.acctCycleUsed', {
-used: formatUsd(est.cycleUsedUsd || 0),
-tokens: formatTokensPrecise(est.cycleUsedTokens || 0),
-})
+? t('cons.acctCycleUsed', { used: formatUsd(est.cycleUsedUsd || 0) })
 : t('cons.acctCycleIdle')
 );
 const tip =

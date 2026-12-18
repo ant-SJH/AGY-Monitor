@@ -42,6 +42,7 @@ let lastObserveStepsMs = 0;
 let runtimeAccountSnapshot = {
   emailRaw: '',
   emailMasked: '',
+  accountLabel: '',
   tierId: '',
   tierName: '',
   tierShort: '',
@@ -70,6 +71,7 @@ export function setCurrentAccountScopePathForTest(filePath) {
   runtimeAccountSnapshot = {
     emailRaw: '',
     emailMasked: '',
+    accountLabel: '',
     tierId: '',
     tierName: '',
     tierShort: '',
@@ -99,6 +101,12 @@ export function maskAccountEmail(raw) {
   const domain = norm.slice(at + 1);
   if (local.length <= 2) return `${local[0] || '*'}***@${domain}`;
   return `${local.slice(0, 2)}***${local.slice(-1)}@${domain}`;
+}
+
+export function extractAccountLocalName(raw) {
+  const trimmed = String(raw || '').trim();
+  const at = trimmed.indexOf('@');
+  return at > 0 ? trimmed.slice(0, at) : '';
 }
 
 function resolveTierShort(tierId, tierName) {
@@ -364,6 +372,7 @@ export function observeCurrentAccountUserStatus(userStatus) {
   runtimeAccountSnapshot = {
     emailRaw,
     emailMasked: maskAccountEmail(emailRaw),
+    accountLabel: extractAccountLocalName(userStatus.email),
     tierId,
     tierName,
     tierShort,
@@ -824,6 +833,7 @@ export async function getCurrentAccountScopeSummary({
     account: {
       accountId,
       emailMasked: runtimeAccountSnapshot.emailMasked,
+      accountLabel: runtimeAccountSnapshot.accountLabel || runtimeAccountSnapshot.emailMasked,
       tierShort: runtimeAccountSnapshot.tierShort,
       tierName: runtimeAccountSnapshot.tierName,
       observedAtMs: runtimeAccountSnapshot.observedAtMs,

@@ -9,15 +9,16 @@
 
 /* --- 1. 消费概览顶栏与指标矩阵 (Consumption Overview Matrix) --- */
 .cons-overview-head {
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 6px;
 }
 
 .cons-overview-title {
   display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -200,17 +201,7 @@
 .cons-quota-row-hero {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
   min-width: 0;
-}
-
-.cons-quota-hero-nums {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
 }
 
 .cons-quota-total {
@@ -221,44 +212,39 @@
   white-space: nowrap;
 }
 
-.cons-quota-remain {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cons-acct-pct-pill {
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.cons-acct-pct-pill.is-ok {
-  color: var(--metric-ok);
-  background: var(--metric-ok-soft);
-}
-
-.cons-acct-pct-pill.is-warn {
-  color: var(--metric-warn);
-  background: var(--metric-warn-soft);
-}
-
-.cons-acct-pct-pill.is-danger {
-  color: var(--metric-bad);
-  background: var(--metric-bad-soft);
+.cons-quota-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .cons-acct-bar {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 5px;
   border-radius: var(--radius-pill);
   background: var(--surface-track);
   overflow: hidden;
+}
+
+.cons-acct-pct-text {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cons-acct-pct-text.is-ok {
+  color: var(--metric-ok);
+}
+
+.cons-acct-pct-text.is-warn {
+  color: var(--metric-warn);
+}
+
+.cons-acct-pct-text.is-danger {
+  color: var(--metric-bad);
 }
 
 .cons-acct-bar-fill {
@@ -280,8 +266,8 @@
 }
 
 .cons-quota-foot {
-  font-size: var(--fs-2xs);
-  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

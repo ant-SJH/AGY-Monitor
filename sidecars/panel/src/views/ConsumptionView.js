@@ -470,20 +470,19 @@ export const ConsumptionView = defineComponent({
       const labelEl = h('span', { className: 'cons-quota-label', text: t(labelKey) });
       const resetEl = h('span', { className: 'cons-quota-reset text-mono', text: '' });
       const totalEl = h('strong', { className: 'cons-quota-total text-mono', text: t('cons.acctEstPending') });
-      const remainEl = h('span', { className: 'cons-quota-remain text-mono', text: '' });
-      const pctEl = h('span', { className: 'cons-acct-pct-pill is-ok text-mono', text: '--' });
+      const pctEl = h('span', { className: 'cons-acct-pct-text is-ok text-mono', text: '0%' });
       const barFillEl = h('div', { className: 'cons-acct-bar-fill is-ok', style: 'width:0%;' });
       const footEl = h('div', { className: 'cons-quota-foot text-mono', text: '' });
       const el = h('div', { className: 'cons-quota-col' }, [
         h('div', { className: 'cons-quota-row-top' }, [labelEl, resetEl]),
-        h('div', { className: 'cons-quota-row-hero' }, [
-          h('span', { className: 'cons-quota-hero-nums' }, [totalEl, remainEl]),
+        h('div', { className: 'cons-quota-row-hero' }, [totalEl]),
+        h('div', { className: 'cons-quota-bar-row' }, [
+          h('div', { className: 'cons-acct-bar' }, [barFillEl]),
           pctEl,
         ]),
-        h('div', { className: 'cons-acct-bar' }, [barFillEl]),
         footEl,
       ]);
-      return { el, labelEl, resetEl, totalEl, remainEl, pctEl, barFillEl, footEl };
+      return { el, labelEl, resetEl, totalEl, pctEl, barFillEl, footEl };
     }
 
     const quota5hCol = createQuotaColumn('cons.acct5hTitle');
@@ -501,11 +500,12 @@ export const ConsumptionView = defineComponent({
     ]);
 
     function syncAccountScopePill() {
-      const avail = Boolean(accountScopeData?.available && accountScopeData?.account?.emailMasked);
+      const acctInfo = accountScopeData?.account;
+      const displayLabel = acctInfo?.accountLabel || acctInfo?.emailMasked || '';
+      const avail = Boolean(accountScopeData?.available && displayLabel);
       patchAttr(accountScopeBtn, 'hidden', !avail);
       if (!avail) return;
-      const acctInfo = accountScopeData.account;
-      patchText(accountEmailEl, acctInfo.emailMasked);
+      patchText(accountEmailEl, displayLabel);
       const hasTier = Boolean(acctInfo.tierShort);
       patchAttr(accountTierEl, 'hidden', !hasTier);
       if (hasTier) patchText(accountTierEl, acctInfo.tierShort);
@@ -522,7 +522,6 @@ export const ConsumptionView = defineComponent({
       if (!est || !est.available) {
         patchText(col.resetEl, '');
         patchText(col.totalEl, '--');
-        patchText(col.remainEl, '');
         patchText(col.pctEl, '--');
         patchClasses(col.pctEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
         col.barFillEl.style.width = '0%';
@@ -533,7 +532,6 @@ export const ConsumptionView = defineComponent({
       }
 
       const usedPct = Math.max(0, Math.min(100, Number(est.usedPct || 0)));
-      const remainPct = Math.max(0, Math.min(100, Number(est.remainingPct ?? 100 - usedPct)));
       const tone = resolveQuotaToneClass(usedPct);
 
       patchText(
@@ -543,15 +541,14 @@ export const ConsumptionView = defineComponent({
           : ''
       );
 
-      if (est.estTotalUsd !== null && est.estTotalUsd !== undefined) {
-        patchText(col.totalEl, `~${formatUsd(est.estTotalUsd)}`);
-        patchText(col.remainEl, t('cons.acctEstRemain', { remain: formatUsd(est.estRemainingUsd || 0) }));
-      } else {
-        patchText(col.totalEl, t('cons.acctEstPending'));
-        patchText(col.remainEl, '');
-      }
+      patchText(
+        col.totalEl,
+        est.estTotalUsd !== null && est.estTotalUsd !== undefined
+          ? `~${formatUsd(est.estTotalUsd)}`
+          : t('cons.acctEstPending')
+      );
 
-      patchText(col.pctEl, t('cons.acctRemainPct', { pct: remainPct.toFixed(1) }));
+      patchText(col.pctEl, `${usedPct.toFixed(1)}%`);
       patchClasses(col.pctEl, {
         'is-ok': tone === 'is-ok',
         'is-warn': tone === 'is-warn',
@@ -567,10 +564,7 @@ export const ConsumptionView = defineComponent({
       patchText(
         col.footEl,
         est.cycleCalls > 0
-          ? t('cons.acctCycleUsed', {
-              used: formatUsd(est.cycleUsedUsd || 0),
-              tokens: formatTokensPrecise(est.cycleUsedTokens || 0),
-            })
+          ? t('cons.acctCycleUsed', { used: formatUsd(est.cycleUsedUsd || 0) })
           : t('cons.acctCycleIdle')
       );
 
