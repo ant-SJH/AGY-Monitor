@@ -42,10 +42,12 @@ import { i18nStore, t } from '../i18n/index.js';
 import { createSvgIcon, patchSvgIcon } from '../icons/SvgIcon.js';
 import { ActionMenu } from '../components/ui/ActionMenu.js';
 import {
+  fetchAccountScopeSummaryClient,
   matchesConsumptionRange,
   prefetchConsumptionPresets,
   selectConsumptionTimeRange,
   telemetryStore,
+  updateAccountScopeConfigClient,
 } from '../store/telemetryStore.js';
 import { getVisibleMonitorView, uiStore } from '../store/uiStore.js';
 import {
@@ -97,6 +99,24 @@ function ceilToEndOfMinuteMs(ms) {
   const d = new Date(n);
   d.setSeconds(59, 999);
   return d.getTime();
+}
+
+function formatDurationShortMs(ms) {
+  const totalMin = Math.max(0, Math.ceil(Number(ms || 0) / 60_000));
+  if (totalMin < 60) return `${totalMin}m`;
+  const totalHours = Math.floor(totalMin / 60);
+  const remMin = totalMin % 60;
+  if (totalHours < 24) return remMin > 0 ? `${totalHours}h ${remMin}m` : `${totalHours}h`;
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
+function resolveQuotaToneClass(usedPct) {
+  const n = Number(usedPct || 0);
+  if (n >= 85) return 'is-danger';
+  if (n >= 60) return 'is-warn';
+  return 'is-ok';
 }
 
 const CONSUMPTION_MODEL_COLUMNS = Object.freeze([
@@ -277,7 +297,41 @@ export const ConsumptionView = defineComponent({
     );
 
     // --- Section 1: 用量概览矩阵 (4 列核心指标 + Token 构成小字 + 底部 4 段比例条) ---
+    let accountFilterEnabled = true;
+    let accountScopeData = null;
+    let accountScopeReqSeq = 0;
+    let lastAccountFetchKey = '';
+    let lastAccountFetchAtMs = 0;
+    let weeklyEditorOpen = false;
+    let isSavingWeeklyCap = false;
+
     const dateSpanBadge = h('span', { className: 'cons-badge text-mono', text: '-- ~ --' });
+    const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
+    const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
+    const accountTierEl = h('span', { className: 'cons-account-tier', hidden: true, text: '' });
+    const accountCloseIcon = h('span', { className: 'cons-account-x', 'aria-hidden': 'true' }, [
+      createSvgIcon('close', { size: 10 }),
+    ]);
+    const accountScopeBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'cons-account-pill is-active',
+        hidden: true,
+        'aria-pressed': 'true',
+        onClick: () => {
+          accountFilterEnabled = !accountFilterEnabled;
+          syncAccountScopePill();
+          if (accountFilterEnabled && latestSlice) {
+            void loadAccountScopeSummary({ force: false });
+          }
+          lastRenderedTuple = null;
+          if (latestSlice) renderConsumptionData(latestSlice);
+        },
+      },
+      [accountDotEl, accountEmailEl, accountTierEl, accountCloseIcon]
+    );
+
     const heroTotalTokens = h('strong', { className: 'cons-hero-num text-mono', text: '0' });
     const heroSplitInputLabel = h('span', { text: t('cons.footInput') });
     const heroSplitInputVal = h('span', { text: '0' });
@@ -306,6 +360,23 @@ export const ConsumptionView = defineComponent({
     const overviewSegBar = createFourSegmentBar();
     function getExportTelemetry() {
       const { telemetry, selectedTimeRange, customStartMs, customEndMs } = telemetryStore.getState();
+      if (
+        accountFilterEnabled &&
+        accountScopeData?.available &&
+        accountScopeData.consumption &&
+        matchesConsumptionRange(
+          accountScopeData.consumption.selectedRange,
+          selectedTimeRange,
+          customStartMs,
+          customEndMs
+        )
+      ) {
+        return {
+          ...telemetry,
+          consumption: accountScopeData.consumption,
+          modelBreakdown: accountScopeData.modelBreakdown || [],
+        };
+      }
       return matchesConsumptionRange(
         telemetry?.consumption?.selectedRange, selectedTimeRange, customStartMs, customEndMs
       ) ? telemetry : null;
@@ -381,6 +452,7 @@ export const ConsumptionView = defineComponent({
       h('div', { className: 'panel-header cons-overview-head' }, [
         h('span', { className: 'panel-title cons-overview-title' }, [
           dateSpanBadge,
+          accountScopeBtn,
         ]),
         h('div', { className: 'cons-overview-controls' }, [
           timeFilterSwitch.el,
@@ -392,6 +464,308 @@ export const ConsumptionView = defineComponent({
       overviewSegBar.el,
       heroTokenSplitSub,
     ]);
+
+    // --- Section 1.5: 当前登录账号 5H 实时推算 & 本周额度预估卡片 ---
+    const acct5hTitleEl = h('span', { text: t('cons.acct5hTitle') });
+    const acct5hMetaEl = h('span', { className: 'cons-acct-reset text-mono', text: '' });
+    const acct5hPoolListEl = h('div', { className: 'cons-acct-pool-list' });
+
+    const acctWeekTitleEl = h('span', { text: t('cons.acctWeekTitle') });
+    const acctWeekSrcTagEl = h('span', { className: 'cons-acct-src-tag', text: '' });
+    const acctWeekEditToggleBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'icon-btn',
+        title: t('cons.acctWeekEditTip'),
+        'aria-label': t('cons.acctWeekEditTip'),
+        onClick: () => {
+          weeklyEditorOpen = !weeklyEditorOpen;
+          patchAttr(acctWeekEditRow, 'hidden', !weeklyEditorOpen);
+          if (weeklyEditorOpen) {
+            const curCustom = Number(accountScopeData?.weekly?.customWeeklyBudgetUsd || 0);
+            acctWeekInputEl.value = curCustom > 0 ? String(curCustom) : '';
+            acctWeekInputEl.focus?.();
+          }
+        },
+      },
+      [createSvgIcon('sliders', { size: 12 })]
+    );
+    const acctWeekUsedEl = h('strong', { className: 'cons-acct-week-used text-mono', text: '$0.00' });
+    const acctWeekCapEl = h('span', { className: 'cons-acct-week-cap text-mono', text: '' });
+    const acctWeekPctEl = h('span', { className: 'cons-acct-pct-pill is-ok text-mono', text: '0%' });
+    const acctWeekBarFillEl = h('div', { className: 'cons-acct-bar-fill is-ok', style: 'width:0%;' });
+    const acctWeekPaceEl = h('span', { text: '' });
+    const acctWeekResetEl = h('span', { text: '' });
+    const acctWeekInputEl = h('input', {
+      type: 'number',
+      min: '0',
+      step: '10',
+      className: 'cons-acct-edit-input text-mono',
+      placeholder: t('cons.acctWeekPlaceholder'),
+    });
+    const acctWeekSaveBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn-primary cons-acct-edit-btn',
+        text: t('cons.acctWeekSave'),
+        onClick: async () => {
+          if (isSavingWeeklyCap) return;
+          isSavingWeeklyCap = true;
+          try {
+            const val = Number(acctWeekInputEl.value || 0);
+            await updateAccountScopeConfigClient({
+              customWeeklyBudgetUsd: Number.isFinite(val) && val > 0 ? val : 0,
+            });
+            weeklyEditorOpen = false;
+            patchAttr(acctWeekEditRow, 'hidden', true);
+            await loadAccountScopeSummary({ force: true, refreshUserStatus: false });
+          } catch {
+            // Ignore save error in offline/test mode
+          } finally {
+            isSavingWeeklyCap = false;
+          }
+        },
+      }
+    );
+    const acctWeekAutoBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn-secondary cons-acct-edit-btn',
+        text: t('cons.acctWeekAuto'),
+        onClick: async () => {
+          if (isSavingWeeklyCap) return;
+          isSavingWeeklyCap = true;
+          try {
+            await updateAccountScopeConfigClient({ customWeeklyBudgetUsd: 0 });
+            weeklyEditorOpen = false;
+            patchAttr(acctWeekEditRow, 'hidden', true);
+            await loadAccountScopeSummary({ force: true, refreshUserStatus: false });
+          } catch {
+            // Ignore reset error
+          } finally {
+            isSavingWeeklyCap = false;
+          }
+        },
+      }
+    );
+    const acctWeekEditRow = h('div', { className: 'cons-acct-edit-row', hidden: true }, [
+      acctWeekInputEl,
+      acctWeekSaveBtn,
+      acctWeekAutoBtn,
+    ]);
+
+    const accountQuotaPanel = h('section', { className: 'panel cons-acct-quota-panel', hidden: true }, [
+      h('div', { className: 'cons-acct-quota-grid' }, [
+        h('div', { className: 'cons-acct-card' }, [
+          h('div', { className: 'cons-acct-card-head' }, [
+            h('span', { className: 'cons-acct-card-title' }, [
+              createSvgIcon('clock', { size: 13 }),
+              acct5hTitleEl,
+            ]),
+            acct5hMetaEl,
+          ]),
+          acct5hPoolListEl,
+        ]),
+        h('div', { className: 'cons-acct-card' }, [
+          h('div', { className: 'cons-acct-card-head' }, [
+            h('span', { className: 'cons-acct-card-title' }, [
+              createSvgIcon('calendar', { size: 13 }),
+              acctWeekTitleEl,
+            ]),
+            h('div', { style: 'display:inline-flex;align-items:center;gap:4px;' }, [
+              acctWeekSrcTagEl,
+              acctWeekEditToggleBtn,
+            ]),
+          ]),
+          h('div', { className: 'cons-acct-week-hero' }, [
+            h('span', { className: 'cons-acct-week-nums' }, [acctWeekUsedEl, acctWeekCapEl]),
+            acctWeekPctEl,
+          ]),
+          h('div', { className: 'cons-acct-bar' }, [acctWeekBarFillEl]),
+          h('div', { className: 'cons-acct-week-meta text-mono' }, [
+            acctWeekPaceEl,
+            acctWeekResetEl,
+          ]),
+          acctWeekEditRow,
+        ]),
+      ]),
+    ]);
+
+    function syncAccountScopePill() {
+      const avail = Boolean(accountScopeData?.available && accountScopeData?.account?.emailMasked);
+      patchAttr(accountScopeBtn, 'hidden', !avail);
+      if (!avail) return;
+      const acctInfo = accountScopeData.account;
+      patchText(accountEmailEl, acctInfo.emailMasked);
+      const hasTier = Boolean(acctInfo.tierShort);
+      patchAttr(accountTierEl, 'hidden', !hasTier);
+      if (hasTier) patchText(accountTierEl, acctInfo.tierShort);
+      patchClasses(accountScopeBtn, { 'is-active': accountFilterEnabled });
+      patchAttr(accountScopeBtn, 'aria-pressed', accountFilterEnabled ? 'true' : 'false');
+      patchAttr(
+        accountScopeBtn,
+        'title',
+        accountFilterEnabled ? t('cons.acctPillActiveTip') : t('cons.acctPillInactiveTip')
+      );
+    }
+
+    function renderAccountQuotaPanel() {
+      const showCard = Boolean(accountFilterEnabled && accountScopeData?.available);
+      patchAttr(accountQuotaPanel, 'hidden', !showCard);
+      if (!showCard) return;
+
+      const fh = accountScopeData.fiveHour || {};
+      const pools = Array.isArray(fh.pools) ? fh.pools : [];
+      patchText(
+        acct5hMetaEl,
+        fh.windowCalls > 0
+          ? `${formatUsd(fh.windowUsedUsd || 0)} · ${formatTokensPrecise(fh.windowUsedTokens || 0)}`
+          : ''
+      );
+
+      acct5hPoolListEl.innerHTML = '';
+      if (pools.length === 0) {
+        acct5hPoolListEl.appendChild(
+          h('div', { className: 'cons-acct-reset', text: t('cons.acctNoPools') })
+        );
+      } else {
+        for (const p of pools) {
+          const usedPct = Math.max(0, Math.min(100, Number(p.usedPct || 0)));
+          const remainPct = Math.max(0, Math.min(100, Number(p.remainingPct ?? 100 - usedPct)));
+          const tone = resolveQuotaToneClass(usedPct);
+          const resetLabel = p.msUntilReset > 0
+            ? p.isWeeklyLimited
+              ? t('cons.acctWeeklyLimited', { time: formatDurationShortMs(p.msUntilReset) })
+              : t('cons.acctResetIn', { time: formatDurationShortMs(p.msUntilReset) })
+            : '';
+          const estLine = p.est5hTotalUsd !== null && p.est5hTotalUsd !== undefined
+            ? t('cons.acct5hEstLine', {
+                total: formatUsd(p.est5hTotalUsd),
+                remain: formatUsd(p.est5hRemainingUsd || 0),
+              })
+            : t('cons.acct5hPendingLine', { used: formatUsd(p.windowUsedUsd || 0) });
+          const srcTip =
+            p.estimateSource === 'delta'
+              ? t('cons.acct5hSrcDelta')
+              : p.estimateSource === 'window'
+                ? t('cons.acct5hSrcWindow')
+                : p.estimateSource === 'cached'
+                  ? t('cons.acct5hSrcCached')
+                  : '';
+
+          acct5hPoolListEl.appendChild(
+            h('div', { className: 'cons-acct-pool-row', title: srcTip || null }, [
+              h('div', { className: 'cons-acct-pool-top' }, [
+                h('span', { className: 'cons-acct-pool-left' }, [
+                  h('span', { className: 'cons-acct-pool-name', text: p.label }),
+                  h('span', {
+                    className: `cons-acct-pct-pill ${tone} text-mono`,
+                    text: t('cons.acctRemainPct', { pct: remainPct.toFixed(1) }),
+                  }),
+                ]),
+                h('span', { className: 'cons-acct-reset text-mono', text: resetLabel }),
+              ]),
+              h('div', { className: 'cons-acct-bar' }, [
+                h('div', {
+                  className: `cons-acct-bar-fill ${tone}`,
+                  style: `width:${usedPct}%;`,
+                }),
+              ]),
+              h('div', { className: 'cons-acct-est-line text-mono' }, [
+                h('span', { text: estLine }),
+                p.windowCalls > 0
+                  ? h('span', {
+                      className: 'cons-acct-reset',
+                      text: `${formatTokensPrecise(p.windowUsedTokens || 0)}`,
+                    })
+                  : null,
+              ]),
+            ])
+          );
+        }
+      }
+
+      const wk = accountScopeData.weekly || {};
+      const wkUsedPct = Math.max(0, Math.min(100, Number(wk.usedPct || 0)));
+      const wkTone = resolveQuotaToneClass(wkUsedPct);
+      patchText(acctWeekUsedEl, formatUsd(wk.usedUsd || 0));
+      patchText(acctWeekCapEl, `/ ~${formatUsd(wk.estTotalUsd || 0)}`);
+      patchText(acctWeekPctEl, `${wkUsedPct.toFixed(1)}%`);
+      patchClasses(acctWeekPctEl, {
+        'is-ok': wkTone === 'is-ok',
+        'is-warn': wkTone === 'is-warn',
+        'is-danger': wkTone === 'is-danger',
+      });
+      acctWeekBarFillEl.style.width = `${wkUsedPct}%`;
+      patchClasses(acctWeekBarFillEl, {
+        'is-ok': wkTone === 'is-ok',
+        'is-warn': wkTone === 'is-warn',
+        'is-danger': wkTone === 'is-danger',
+      });
+      const srcText =
+        wk.source === 'manual'
+          ? t('cons.acctWeekSrcManual')
+          : wk.source === 'derived_5h'
+            ? t('cons.acctWeekSrcDerived')
+            : t('cons.acctWeekSrcTier');
+      patchText(acctWeekSrcTagEl, srcText);
+      const paceText =
+        wk.estDaysLeft !== null && wk.estDaysLeft !== undefined
+          ? t('cons.acctWeekDaysLeft', { days: wk.estDaysLeft })
+          : t('cons.callsCount', { calls: Number(wk.calls || 0) });
+      patchText(
+        acctWeekPaceEl,
+        t('cons.acctWeekSub', {
+          daily: formatUsd(wk.dailyAvgUsd || 0),
+          pace: paceText,
+        })
+      );
+      patchText(
+        acctWeekResetEl,
+        wk.msUntilWeekReset > 0
+          ? t('cons.acctWeekResetIn', { time: formatDurationShortMs(wk.msUntilWeekReset) })
+          : ''
+      );
+    }
+
+    async function loadAccountScopeSummary({ force = false, refreshUserStatus = true } = {}) {
+      const st = telemetryStore.getState();
+      const range = st.selectedTimeRange || 'today';
+      const startMs = range === 'custom' ? Number(st.customStartMs || 0) : 0;
+      const endMs = range === 'custom' ? Number(st.customEndMs || 0) : 0;
+      const rev = Number(st.telemetry?.consumption?.revision || 0);
+      const fetchKey = `${range}:${startMs}:${endMs}:${rev}`;
+      const nowMs = Date.now();
+      if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 4000) {
+        return;
+      }
+      lastAccountFetchKey = fetchKey;
+      lastAccountFetchAtMs = nowMs;
+      const seq = ++accountScopeReqSeq;
+      try {
+        const res = await fetchAccountScopeSummaryClient({
+          range,
+          startMs,
+          endMs,
+          activeCascadeId: st.telemetry?.activeConversation?.cascadeId || '',
+          refreshUserStatus,
+        });
+        if (seq !== accountScopeReqSeq) return;
+        if (res && res.ok) {
+          accountScopeData = res;
+          syncAccountScopePill();
+          lastRenderedTuple = null;
+          if (getVisibleMonitorView() === 'consumption' && latestSlice) {
+            renderConsumptionData(latestSlice);
+          }
+        }
+      } catch {
+        // Silently degrade to all-local stats when endpoint is unavailable (e.g. unit tests)
+      }
+    }
 
     function drillDownToTimeRange(startMs, endMsExclusive) {
       const minMs = floorToStartOfMinuteMs(startMs);
@@ -612,6 +986,7 @@ export const ConsumptionView = defineComponent({
       },
       [
         overviewPanel,
+        accountQuotaPanel,
         trendPanel,
         modelsPanel,
       ]
@@ -654,7 +1029,24 @@ export const ConsumptionView = defineComponent({
         patchText(pendingEl, t('multi.loading'));
         return;
       }
-      const cons = slice.consumption || {};
+      syncAccountScopePill();
+      renderAccountQuotaPanel();
+
+      const useAccountFiltered = Boolean(
+        accountFilterEnabled &&
+          accountScopeData?.available &&
+          accountScopeData?.consumption &&
+          matchesConsumptionRange(
+            accountScopeData.consumption.selectedRange,
+            slice.range,
+            slice.customStartMs,
+            slice.customEndMs
+          )
+      );
+      const cons = useAccountFiltered ? accountScopeData.consumption : slice.consumption || {};
+      const effectiveModels = useAccountFiltered
+        ? accountScopeData.modelBreakdown || []
+        : slice.modelBreakdown;
       const rangeInfo = cons.selectedRange || {};
 
       // 始终在 0ms 同步顶部时间段滑块及自定义日期条显隐，给予即刻交互反馈
@@ -677,7 +1069,7 @@ export const ConsumptionView = defineComponent({
       }
 
       const preset =
-        slice.range !== 'custom' && cons.presets?.[slice.range]
+        !useAccountFiltered && slice.range !== 'custom' && cons.presets?.[slice.range]
           ? cons.presets[slice.range]
           : null;
       const acct = cons.account || preset?.account || {};
@@ -696,17 +1088,22 @@ export const ConsumptionView = defineComponent({
         preset?.label || rangeInfo.label,
         acct,
         cons.trendSeries,
-        slice.modelBreakdown,
+        effectiveModels,
         modelSortKey,
         modelSortDir,
+        accountFilterEnabled,
+        accountScopeData,
       ];
       if (isSameRenderTuple(lastRenderedTuple, renderTuple)) return;
-      drawConsumptionData(slice, {
-        cons,
-        acct,
-        rangeInfo,
-        dateSpan,
-      });
+      drawConsumptionData(
+        { ...slice, modelBreakdown: effectiveModels },
+        {
+          cons,
+          acct,
+          rangeInfo,
+          dateSpan,
+        }
+      );
       lastRenderedTuple = renderTuple;
     }
 
@@ -859,6 +1256,9 @@ export const ConsumptionView = defineComponent({
         }
         isDirty = false;
         renderConsumptionData(slice);
+        if (!slice.compact) {
+          void loadAccountScopeSummary({ force: false });
+        }
         if (!prefetchedOnCurrentVisit && Number(slice?.consumption?.revision || 0) > 0) {
           prefetchedOnCurrentVisit = true;
           void prefetchConsumptionPresets();
@@ -879,12 +1279,17 @@ export const ConsumptionView = defineComponent({
             renderConsumptionData(latestSlice);
           }
         }
+        void loadAccountScopeSummary({ force: true });
         if (!prefetchedOnCurrentVisit && Number(latestSlice?.consumption?.revision || 0) > 0) {
           prefetchedOnCurrentVisit = true;
           void prefetchConsumptionPresets();
         }
       }
     );
+
+    if (getVisibleMonitorView() === 'consumption') {
+      void loadAccountScopeSummary({ force: true });
+    }
 
     function syncStaticLocaleLabels() {
       timeFilterSwitch.setProps({
@@ -900,6 +1305,15 @@ export const ConsumptionView = defineComponent({
       patchText(estCostLabel, t('cons.estCost'));
       patchText(cacheHitRateLabel, t('cons.cacheHitRate'));
       patchText(avgSpeedLabel, t('cons.avgOutputSpeed'));
+      patchText(acct5hTitleEl, t('cons.acct5hTitle'));
+      patchText(acctWeekTitleEl, t('cons.acctWeekTitle'));
+      patchAttr(acctWeekEditToggleBtn, 'title', t('cons.acctWeekEditTip'));
+      patchAttr(acctWeekEditToggleBtn, 'aria-label', t('cons.acctWeekEditTip'));
+      patchAttr(acctWeekInputEl, 'placeholder', t('cons.acctWeekPlaceholder'));
+      patchText(acctWeekSaveBtn, t('cons.acctWeekSave'));
+      patchText(acctWeekAutoBtn, t('cons.acctWeekAuto'));
+      syncAccountScopePill();
+      renderAccountQuotaPanel();
       consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));
       consExportMenu.refs.updateItemLabels({
         xlsx: { label: t('cons.exportXlsx'), title: t('cons.exportXlsxTip') },

@@ -70,6 +70,10 @@ import {
   unbindCloudTeam,
   updateCloudTeamOptions,
 } from './cloud-team-sync.mjs';
+import {
+  getCurrentAccountScopeSummary,
+  updateCurrentAccountScopeConfig,
+} from './member-scope-estimator.mjs';
 
 export const bootBundleVersion = computeRuntimeCodeVersion();
 
@@ -704,6 +708,32 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
       });
       return {
         status: out.ok ? 200 : out.unbound ? 400 : 502,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify(out),
+      };
+    }
+    case 'account_scope_summary': {
+      const out = await getCurrentAccountScopeSummary({
+        range: data?.range || 'today',
+        startMs: Number(data?.startMs || 0) || 0,
+        endMs: Number(data?.endMs || 0) || 0,
+        activeCascadeId: String(data?.activeCascadeId || ''),
+        refreshUserStatus: data?.refreshUserStatus !== false,
+      });
+      return {
+        status: out.ok ? 200 : 500,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify(out),
+      };
+    }
+    case 'account_scope_config': {
+      const out = updateCurrentAccountScopeConfig({
+        customWeeklyBudgetUsd: data?.customWeeklyBudgetUsd,
+      });
+      return {
+        status: out.ok ? 200 : 400,
         contentType: 'application/json',
         headers: { 'Cache-Control': 'no-store' },
         body: JSON.stringify(out),
