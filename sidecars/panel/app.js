@@ -678,7 +678,6 @@ Object.freeze({ path: '/api/cloud-team/options', method: 'POST', action: 'cloud_
 Object.freeze({ path: '/api/cloud-team/sync', method: 'POST', action: 'cloud_team_sync' }),
 Object.freeze({ path: '/api/cloud-team/stats', method: 'POST', action: 'cloud_team_stats' }),
 Object.freeze({ path: '/api/account-scope/summary', method: 'POST', action: 'account_scope_summary' }),
-Object.freeze({ path: '/api/account-scope/config', method: 'POST', action: 'account_scope_config' }),
 ]);
 const BRIDGE_API_PATHS = Object.freeze(BRIDGE_API_ROUTE_DEFS.map((r) => r.path));
 function readInjectedWindowBridge() {
@@ -1296,29 +1295,18 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'cons.exportMdDone': '已复制用量 Markdown 报告',
 'cons.acctPillActiveTip': '当前仅统计该登录账号用量，点击移除筛选查看本机全部用量',
 'cons.acctPillInactiveTip': '当前显示本机全部用量，点击切换为仅统计当前登录账号',
-'cons.acctQuotaTitle': '当前账号额度预估',
-'cons.acct5hTitle': '本次 5H 额度推算',
-'cons.acctWeekTitle': '本周用量与预计周额度',
+'cons.acctQuotaTitle': 'Gemini 额度预估',
+'cons.acct5hTitle': '5H 窗口',
+'cons.acctWeekTitle': '周额度',
 'cons.acctRemainPct': '剩 {pct}%',
-'cons.acctResetIn': '{time}后重置',
-'cons.acctWeeklyLimited': '周限流 · {time}后重置',
-'cons.acct5hEstLine': '预计 5H ~{total} · 剩 ~{remain}',
-'cons.acct5hPendingLine': '本次 5H 已耗 {used} · 待消耗样本推算额度',
-'cons.acct5hUsedMeta': '本次已耗 {used} · {tokens} ({calls} 次)',
-'cons.acct5hSrcDelta': '按本次 5H 实时扣减斜率推算',
-'cons.acct5hSrcWindow': '按本次 5H 窗口累计消耗推算',
-'cons.acct5hSrcCached': '沿用上次 5H 窗口推算容量',
-'cons.acctWeekSub': '日均 {daily} · {pace}',
-'cons.acctWeekDaysLeft': '按当前速率预计可用 {days} 天',
-'cons.acctWeekResetIn': '周一重置 ({time})',
-'cons.acctWeekSrcDerived': '5H×7 推算',
-'cons.acctWeekSrcManual': '自定义参考',
-'cons.acctWeekSrcTier': '档位参考',
-'cons.acctWeekEditTip': '设置自定义周参考额度 (USD)',
-'cons.acctWeekPlaceholder': '周参考 USD (留空自动)',
-'cons.acctWeekSave': '保存',
-'cons.acctWeekAuto': '自动',
-'cons.acctNoPools': '暂未检测到模型池剩余比例',
+'cons.acctResetIn': '{time} 后重置',
+'cons.acctEstPending': '待推算',
+'cons.acctEstRemain': '剩 ~{remain}',
+'cons.acctCycleUsed': '本周期已用 {used} · {tokens}',
+'cons.acctCycleIdle': '本周期尚无 Gemini 消耗',
+'cons.acctSrcDelta': '按本周期实时斜率 Δ{usd} / Δ{pct}% 推算',
+'cons.acctSrcWindow': '按本周期已用 {usd} / 已用 {pct}% 推算',
+'cons.acctNoData': '暂未获取到本周期额度',
 'steps.detailTitle': '明细',
 'steps.modeDots': '点阵',
 'steps.modeCurve': '曲线',
@@ -1842,29 +1830,18 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'cons.exportMdDone': 'Usage Markdown report copied',
 'cons.acctPillActiveTip': 'Showing current signed-in account only. Click to view all local usage.',
 'cons.acctPillInactiveTip': 'Showing all local usage. Click to filter by current signed-in account.',
-'cons.acctQuotaTitle': 'Current Account Quota Estimate',
-'cons.acct5hTitle': 'Current 5H Window Estimate',
-'cons.acctWeekTitle': 'Weekly Usage & Estimated Cap',
+'cons.acctQuotaTitle': 'Gemini Quota Estimate',
+'cons.acct5hTitle': '5H Window',
+'cons.acctWeekTitle': 'Weekly Limit',
 'cons.acctRemainPct': '{pct}% left',
 'cons.acctResetIn': 'Resets in {time}',
-'cons.acctWeeklyLimited': 'Weekly cap · resets in {time}',
-'cons.acct5hEstLine': 'Est. 5H ~{total} · ~{remain} left',
-'cons.acct5hPendingLine': 'Used {used} in 5H · waiting for sample',
-'cons.acct5hUsedMeta': 'Window {used} · {tokens} ({calls} calls)',
-'cons.acct5hSrcDelta': 'Estimated from live 5H drop rate',
-'cons.acct5hSrcWindow': 'Estimated from current 5H window spend',
-'cons.acct5hSrcCached': 'Using previous 5H estimated capacity',
-'cons.acctWeekSub': 'Avg {daily}/d · {pace}',
-'cons.acctWeekDaysLeft': '~{days}d left at current pace',
-'cons.acctWeekResetIn': 'Mon reset ({time})',
-'cons.acctWeekSrcDerived': '5H×7 est.',
-'cons.acctWeekSrcManual': 'Custom cap',
-'cons.acctWeekSrcTier': 'Tier ref.',
-'cons.acctWeekEditTip': 'Set custom weekly reference cap (USD)',
-'cons.acctWeekPlaceholder': 'Weekly USD (blank=auto)',
-'cons.acctWeekSave': 'Save',
-'cons.acctWeekAuto': 'Auto',
-'cons.acctNoPools': 'No model pool fraction detected yet',
+'cons.acctEstPending': 'Estimating',
+'cons.acctEstRemain': '~{remain} left',
+'cons.acctCycleUsed': 'Cycle used {used} · {tokens}',
+'cons.acctCycleIdle': 'No Gemini usage in this cycle',
+'cons.acctSrcDelta': 'Estimated from live slope Δ{usd} / Δ{pct}%',
+'cons.acctSrcWindow': 'Estimated from cycle spend {usd} / {pct}% used',
+'cons.acctNoData': 'Quota data unavailable',
 'steps.detailTitle': 'Details',
 'steps.modeDots': 'Dots',
 'steps.modeCurve': 'Curve',
@@ -6852,7 +6829,7 @@ return { revealExportedFile, exportBinaryFileWithFeedback, copyTextWithFeedback 
 })();
 
 // --- src/store/telemetryStore.js ---
-const { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient, updateAccountScopeConfigClient, startAsyncTelemetryLoop, wakeTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform } = (() => {
+const { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient, startAsyncTelemetryLoop, wakeTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform } = (() => {
 const CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function extractHostRouteCascadeId() {
@@ -8741,12 +8718,6 @@ refreshUserStatus: refreshUserStatus !== false,
 },
 });
 }
-async function updateAccountScopeConfigClient({ customWeeklyBudgetUsd = 0 } = {}) {
-return callSidecarApi('/api/account-scope/config', {
-method: 'POST',
-body: { customWeeklyBudgetUsd: Number(customWeeklyBudgetUsd || 0) || 0 },
-});
-}
 function startAsyncTelemetryLoop(intervalMs = 2000, { useCapsule, initialDelay = 0 } = {}) {
 stopAsyncTelemetryLoop();
 loopActive = true;
@@ -8966,7 +8937,7 @@ return /\b(?:mac|darwin)\b|macintosh|mac\s*os/i.test(ua);
 }
 return false;
 }
-return { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient, updateAccountScopeConfigClient, startAsyncTelemetryLoop, wakeTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
+return { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient, startAsyncTelemetryLoop, wakeTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
 })();
 
 // --- src/components/ui/TopLongPillNav.js ---
@@ -21479,8 +21450,6 @@ let accountScopeData = null;
 let accountScopeReqSeq = 0;
 let lastAccountFetchKey = '';
 let lastAccountFetchAtMs = 0;
-let weeklyEditorOpen = false;
-let isSavingWeeklyCap = false;
 const dateSpanBadge = h('span', { className: 'cons-badge text-mono', text: '-- ~ --' });
 const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
 const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
@@ -21636,128 +21605,38 @@ unifiedMatrixEl,
 overviewSegBar.el,
 heroTokenSplitSub,
 ]);
-const acct5hTitleEl = h('span', { text: t('cons.acct5hTitle') });
-const acct5hMetaEl = h('span', { className: 'cons-acct-reset text-mono', text: '' });
-const acct5hPoolListEl = h('div', { className: 'cons-acct-pool-list' });
-const acctWeekTitleEl = h('span', { text: t('cons.acctWeekTitle') });
-const acctWeekSrcTagEl = h('span', { className: 'cons-acct-src-tag', text: '' });
-const acctWeekEditToggleBtn = h(
-'button',
-{
-type: 'button',
-className: 'icon-btn',
-title: t('cons.acctWeekEditTip'),
-'aria-label': t('cons.acctWeekEditTip'),
-onClick: () => {
-weeklyEditorOpen = !weeklyEditorOpen;
-patchAttr(acctWeekEditRow, 'hidden', !weeklyEditorOpen);
-if (weeklyEditorOpen) {
-const curCustom = Number(accountScopeData?.weekly?.customWeeklyBudgetUsd || 0);
-acctWeekInputEl.value = curCustom > 0 ? String(curCustom) : '';
-acctWeekInputEl.focus?.();
-}
-},
-},
-[createSvgIcon('sliders', { size: 12 })]
-);
-const acctWeekUsedEl = h('strong', { className: 'cons-acct-week-used text-mono', text: '$0.00' });
-const acctWeekCapEl = h('span', { className: 'cons-acct-week-cap text-mono', text: '' });
-const acctWeekPctEl = h('span', { className: 'cons-acct-pct-pill is-ok text-mono', text: '0%' });
-const acctWeekBarFillEl = h('div', { className: 'cons-acct-bar-fill is-ok', style: 'width:0%;' });
-const acctWeekPaceEl = h('span', { text: '' });
-const acctWeekResetEl = h('span', { text: '' });
-const acctWeekInputEl = h('input', {
-type: 'number',
-min: '0',
-step: '10',
-className: 'cons-acct-edit-input text-mono',
-placeholder: t('cons.acctWeekPlaceholder'),
-});
-const acctWeekSaveBtn = h(
-'button',
-{
-type: 'button',
-className: 'btn-primary cons-acct-edit-btn',
-text: t('cons.acctWeekSave'),
-onClick: async () => {
-if (isSavingWeeklyCap) return;
-isSavingWeeklyCap = true;
-try {
-const val = Number(acctWeekInputEl.value || 0);
-await updateAccountScopeConfigClient({
-customWeeklyBudgetUsd: Number.isFinite(val) && val > 0 ? val : 0,
-});
-weeklyEditorOpen = false;
-patchAttr(acctWeekEditRow, 'hidden', true);
-await loadAccountScopeSummary({ force: true, refreshUserStatus: false });
-} catch {
-} finally {
-isSavingWeeklyCap = false;
-}
-},
-}
-);
-const acctWeekAutoBtn = h(
-'button',
-{
-type: 'button',
-className: 'btn-secondary cons-acct-edit-btn',
-text: t('cons.acctWeekAuto'),
-onClick: async () => {
-if (isSavingWeeklyCap) return;
-isSavingWeeklyCap = true;
-try {
-await updateAccountScopeConfigClient({ customWeeklyBudgetUsd: 0 });
-weeklyEditorOpen = false;
-patchAttr(acctWeekEditRow, 'hidden', true);
-await loadAccountScopeSummary({ force: true, refreshUserStatus: false });
-} catch {
-} finally {
-isSavingWeeklyCap = false;
-}
-},
-}
-);
-const acctWeekEditRow = h('div', { className: 'cons-acct-edit-row', hidden: true }, [
-acctWeekInputEl,
-acctWeekSaveBtn,
-acctWeekAutoBtn,
+const acctQuotaTitleEl = h('span', { text: t('cons.acctQuotaTitle') });
+const acctQuotaTierBadgeEl = h('span', { className: 'cons-quota-tier-badge', hidden: true, text: '' });
+function createQuotaColumn(labelKey) {
+const labelEl = h('span', { className: 'cons-quota-label', text: t(labelKey) });
+const resetEl = h('span', { className: 'cons-quota-reset text-mono', text: '' });
+const totalEl = h('strong', { className: 'cons-quota-total text-mono', text: t('cons.acctEstPending') });
+const remainEl = h('span', { className: 'cons-quota-remain text-mono', text: '' });
+const pctEl = h('span', { className: 'cons-acct-pct-pill is-ok text-mono', text: '--' });
+const barFillEl = h('div', { className: 'cons-acct-bar-fill is-ok', style: 'width:0%;' });
+const footEl = h('div', { className: 'cons-quota-foot text-mono', text: '' });
+const el = h('div', { className: 'cons-quota-col' }, [
+h('div', { className: 'cons-quota-row-top' }, [labelEl, resetEl]),
+h('div', { className: 'cons-quota-row-hero' }, [
+h('span', { className: 'cons-quota-hero-nums' }, [totalEl, remainEl]),
+pctEl,
+]),
+h('div', { className: 'cons-acct-bar' }, [barFillEl]),
+footEl,
 ]);
+return { el, labelEl, resetEl, totalEl, remainEl, pctEl, barFillEl, footEl };
+}
+const quota5hCol = createQuotaColumn('cons.acct5hTitle');
+const quotaWeekCol = createQuotaColumn('cons.acctWeekTitle');
 const accountQuotaPanel = h('section', { className: 'panel cons-acct-quota-panel', hidden: true }, [
-h('div', { className: 'cons-acct-quota-grid' }, [
-h('div', { className: 'cons-acct-card' }, [
-h('div', { className: 'cons-acct-card-head' }, [
-h('span', { className: 'cons-acct-card-title' }, [
+h('div', { className: 'panel-header cons-quota-head' }, [
+h('span', { className: 'panel-title cons-quota-head-title' }, [
 createSvgIcon('clock', { size: 13 }),
-acct5hTitleEl,
+acctQuotaTitleEl,
 ]),
-acct5hMetaEl,
+acctQuotaTierBadgeEl,
 ]),
-acct5hPoolListEl,
-]),
-h('div', { className: 'cons-acct-card' }, [
-h('div', { className: 'cons-acct-card-head' }, [
-h('span', { className: 'cons-acct-card-title' }, [
-createSvgIcon('calendar', { size: 13 }),
-acctWeekTitleEl,
-]),
-h('div', { style: 'display:inline-flex;align-items:center;gap:4px;' }, [
-acctWeekSrcTagEl,
-acctWeekEditToggleBtn,
-]),
-]),
-h('div', { className: 'cons-acct-week-hero' }, [
-h('span', { className: 'cons-acct-week-nums' }, [acctWeekUsedEl, acctWeekCapEl]),
-acctWeekPctEl,
-]),
-h('div', { className: 'cons-acct-bar' }, [acctWeekBarFillEl]),
-h('div', { className: 'cons-acct-week-meta text-mono' }, [
-acctWeekPaceEl,
-acctWeekResetEl,
-]),
-acctWeekEditRow,
-]),
-]),
+h('div', { className: 'cons-quota-matrix' }, [quota5hCol.el, quotaWeekCol.el]),
 ]);
 function syncAccountScopePill() {
 const avail = Boolean(accountScopeData?.available && accountScopeData?.account?.emailMasked);
@@ -21776,119 +21655,82 @@ accountScopeBtn,
 accountFilterEnabled ? t('cons.acctPillActiveTip') : t('cons.acctPillInactiveTip')
 );
 }
+function renderQuotaColumn(col, est) {
+if (!est || !est.available) {
+patchText(col.resetEl, '');
+patchText(col.totalEl, '--');
+patchText(col.remainEl, '');
+patchText(col.pctEl, '--');
+patchClasses(col.pctEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
+col.barFillEl.style.width = '0%';
+patchClasses(col.barFillEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
+patchText(col.footEl, t('cons.acctNoData'));
+patchAttr(col.el, 'title', null);
+return;
+}
+const usedPct = Math.max(0, Math.min(100, Number(est.usedPct || 0)));
+const remainPct = Math.max(0, Math.min(100, Number(est.remainingPct ?? 100 - usedPct)));
+const tone = resolveQuotaToneClass(usedPct);
+patchText(
+col.resetEl,
+est.msUntilReset > 0
+? t('cons.acctResetIn', { time: formatDurationShortMs(est.msUntilReset) })
+: ''
+);
+if (est.estTotalUsd !== null && est.estTotalUsd !== undefined) {
+patchText(col.totalEl, `~${formatUsd(est.estTotalUsd)}`);
+patchText(col.remainEl, t('cons.acctEstRemain', { remain: formatUsd(est.estRemainingUsd || 0) }));
+} else {
+patchText(col.totalEl, t('cons.acctEstPending'));
+patchText(col.remainEl, '');
+}
+patchText(col.pctEl, t('cons.acctRemainPct', { pct: remainPct.toFixed(1) }));
+patchClasses(col.pctEl, {
+'is-ok': tone === 'is-ok',
+'is-warn': tone === 'is-warn',
+'is-danger': tone === 'is-danger',
+});
+col.barFillEl.style.width = `${usedPct}%`;
+patchClasses(col.barFillEl, {
+'is-ok': tone === 'is-ok',
+'is-warn': tone === 'is-warn',
+'is-danger': tone === 'is-danger',
+});
+patchText(
+col.footEl,
+est.cycleCalls > 0
+? t('cons.acctCycleUsed', {
+used: formatUsd(est.cycleUsedUsd || 0),
+tokens: formatTokensPrecise(est.cycleUsedTokens || 0),
+})
+: t('cons.acctCycleIdle')
+);
+const tip =
+est.estimateSource === 'delta'
+? t('cons.acctSrcDelta', {
+usd: formatUsd(est.deltaUsd || 0),
+pct: Number(est.deltaPct || 0).toFixed(1),
+})
+: est.estimateSource === 'window'
+? t('cons.acctSrcWindow', {
+usd: formatUsd(est.cycleUsedUsd || 0),
+pct: usedPct.toFixed(1),
+})
+: null;
+patchAttr(col.el, 'title', tip);
+}
 function renderAccountQuotaPanel() {
-const showCard = Boolean(accountFilterEnabled && accountScopeData?.available);
+const gq = accountScopeData?.geminiQuota;
+const showCard = Boolean(
+accountFilterEnabled && accountScopeData?.available && (gq?.fiveHour || gq?.weekly)
+);
 patchAttr(accountQuotaPanel, 'hidden', !showCard);
 if (!showCard) return;
-const fh = accountScopeData.fiveHour || {};
-const pools = Array.isArray(fh.pools) ? fh.pools : [];
-patchText(
-acct5hMetaEl,
-fh.windowCalls > 0
-? `${formatUsd(fh.windowUsedUsd || 0)} · ${formatTokensPrecise(fh.windowUsedTokens || 0)}`
-: ''
-);
-acct5hPoolListEl.innerHTML = '';
-if (pools.length === 0) {
-acct5hPoolListEl.appendChild(
-h('div', { className: 'cons-acct-reset', text: t('cons.acctNoPools') })
-);
-} else {
-for (const p of pools) {
-const usedPct = Math.max(0, Math.min(100, Number(p.usedPct || 0)));
-const remainPct = Math.max(0, Math.min(100, Number(p.remainingPct ?? 100 - usedPct)));
-const tone = resolveQuotaToneClass(usedPct);
-const resetLabel = p.msUntilReset > 0
-? p.isWeeklyLimited
-? t('cons.acctWeeklyLimited', { time: formatDurationShortMs(p.msUntilReset) })
-: t('cons.acctResetIn', { time: formatDurationShortMs(p.msUntilReset) })
-: '';
-const estLine = p.est5hTotalUsd !== null && p.est5hTotalUsd !== undefined
-? t('cons.acct5hEstLine', {
-total: formatUsd(p.est5hTotalUsd),
-remain: formatUsd(p.est5hRemainingUsd || 0),
-})
-: t('cons.acct5hPendingLine', { used: formatUsd(p.windowUsedUsd || 0) });
-const srcTip =
-p.estimateSource === 'delta'
-? t('cons.acct5hSrcDelta')
-: p.estimateSource === 'window'
-? t('cons.acct5hSrcWindow')
-: p.estimateSource === 'cached'
-? t('cons.acct5hSrcCached')
-: '';
-acct5hPoolListEl.appendChild(
-h('div', { className: 'cons-acct-pool-row', title: srcTip || null }, [
-h('div', { className: 'cons-acct-pool-top' }, [
-h('span', { className: 'cons-acct-pool-left' }, [
-h('span', { className: 'cons-acct-pool-name', text: p.label }),
-h('span', {
-className: `cons-acct-pct-pill ${tone} text-mono`,
-text: t('cons.acctRemainPct', { pct: remainPct.toFixed(1) }),
-}),
-]),
-h('span', { className: 'cons-acct-reset text-mono', text: resetLabel }),
-]),
-h('div', { className: 'cons-acct-bar' }, [
-h('div', {
-className: `cons-acct-bar-fill ${tone}`,
-style: `width:${usedPct}%;`,
-}),
-]),
-h('div', { className: 'cons-acct-est-line text-mono' }, [
-h('span', { text: estLine }),
-p.windowCalls > 0
-? h('span', {
-className: 'cons-acct-reset',
-text: `${formatTokensPrecise(p.windowUsedTokens || 0)}`,
-})
-: null,
-]),
-])
-);
-}
-}
-const wk = accountScopeData.weekly || {};
-const wkUsedPct = Math.max(0, Math.min(100, Number(wk.usedPct || 0)));
-const wkTone = resolveQuotaToneClass(wkUsedPct);
-patchText(acctWeekUsedEl, formatUsd(wk.usedUsd || 0));
-patchText(acctWeekCapEl, `/ ~${formatUsd(wk.estTotalUsd || 0)}`);
-patchText(acctWeekPctEl, `${wkUsedPct.toFixed(1)}%`);
-patchClasses(acctWeekPctEl, {
-'is-ok': wkTone === 'is-ok',
-'is-warn': wkTone === 'is-warn',
-'is-danger': wkTone === 'is-danger',
-});
-acctWeekBarFillEl.style.width = `${wkUsedPct}%`;
-patchClasses(acctWeekBarFillEl, {
-'is-ok': wkTone === 'is-ok',
-'is-warn': wkTone === 'is-warn',
-'is-danger': wkTone === 'is-danger',
-});
-const srcText =
-wk.source === 'manual'
-? t('cons.acctWeekSrcManual')
-: wk.source === 'derived_5h'
-? t('cons.acctWeekSrcDerived')
-: t('cons.acctWeekSrcTier');
-patchText(acctWeekSrcTagEl, srcText);
-const paceText =
-wk.estDaysLeft !== null && wk.estDaysLeft !== undefined
-? t('cons.acctWeekDaysLeft', { days: wk.estDaysLeft })
-: t('cons.callsCount', { calls: Number(wk.calls || 0) });
-patchText(
-acctWeekPaceEl,
-t('cons.acctWeekSub', {
-daily: formatUsd(wk.dailyAvgUsd || 0),
-pace: paceText,
-})
-);
-patchText(
-acctWeekResetEl,
-wk.msUntilWeekReset > 0
-? t('cons.acctWeekResetIn', { time: formatDurationShortMs(wk.msUntilWeekReset) })
-: ''
-);
+const tierText = accountScopeData.account?.tierName || accountScopeData.account?.tierShort || '';
+patchAttr(acctQuotaTierBadgeEl, 'hidden', !tierText);
+if (tierText) patchText(acctQuotaTierBadgeEl, tierText);
+renderQuotaColumn(quota5hCol, gq?.fiveHour || null);
+renderQuotaColumn(quotaWeekCol, gq?.weekly || null);
 }
 async function loadAccountScopeSummary({ force = false, refreshUserStatus = true } = {}) {
 const st = telemetryStore.getState();
@@ -22417,13 +22259,9 @@ patchText(heroSplitOutputLabel, t('cons.footOutput'));
 patchText(estCostLabel, t('cons.estCost'));
 patchText(cacheHitRateLabel, t('cons.cacheHitRate'));
 patchText(avgSpeedLabel, t('cons.avgOutputSpeed'));
-patchText(acct5hTitleEl, t('cons.acct5hTitle'));
-patchText(acctWeekTitleEl, t('cons.acctWeekTitle'));
-patchAttr(acctWeekEditToggleBtn, 'title', t('cons.acctWeekEditTip'));
-patchAttr(acctWeekEditToggleBtn, 'aria-label', t('cons.acctWeekEditTip'));
-patchAttr(acctWeekInputEl, 'placeholder', t('cons.acctWeekPlaceholder'));
-patchText(acctWeekSaveBtn, t('cons.acctWeekSave'));
-patchText(acctWeekAutoBtn, t('cons.acctWeekAuto'));
+patchText(acctQuotaTitleEl, t('cons.acctQuotaTitle'));
+patchText(quota5hCol.labelEl, t('cons.acct5hTitle'));
+patchText(quotaWeekCol.labelEl, t('cons.acctWeekTitle'));
 syncAccountScopePill();
 renderAccountQuotaPanel();
 consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));

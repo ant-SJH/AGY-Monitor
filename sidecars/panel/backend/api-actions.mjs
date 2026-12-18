@@ -72,7 +72,6 @@ import {
 } from './cloud-team-sync.mjs';
 import {
   getCurrentAccountScopeSummary,
-  updateCurrentAccountScopeConfig,
 } from './member-scope-estimator.mjs';
 
 export const bootBundleVersion = computeRuntimeCodeVersion();
@@ -723,17 +722,6 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
       });
       return {
         status: out.ok ? 200 : 500,
-        contentType: 'application/json',
-        headers: { 'Cache-Control': 'no-store' },
-        body: JSON.stringify(out),
-      };
-    }
-    case 'account_scope_config': {
-      const out = updateCurrentAccountScopeConfig({
-        customWeeklyBudgetUsd: data?.customWeeklyBudgetUsd,
-      });
-      return {
-        status: out.ok ? 200 : 400,
         contentType: 'application/json',
         headers: { 'Cache-Control': 'no-store' },
         body: JSON.stringify(out),

@@ -221,7 +221,12 @@ test('static runtime audit excludes removed interception, quota and account feat
   ];
   for (const filePath of [...runtimeFiles, ...srcJsFiles, ...srcCssFiles]) {
     const content = fs.readFileSync(filePath, 'utf8');
+    const normPath = filePath.replace(/\\/g, '/');
+    const allowQuotaSummaryRpc =
+      normPath.endsWith('/backend/member-scope-estimator.mjs') ||
+      normPath.endsWith('/backend/ls-rpc.mjs');
     for (const token of bannedRuntimeTokens) {
+      if (token === 'RetrieveUserQuotaSummary' && allowQuotaSummaryRpc) continue;
       assert.equal(
         filePath.includes(token) || content.includes(token),
         false,

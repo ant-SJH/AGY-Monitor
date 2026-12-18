@@ -2105,13 +2105,6 @@ export async function fetchAccountScopeSummaryClient({
   });
 }
 
-export async function updateAccountScopeConfigClient({ customWeeklyBudgetUsd = 0 } = {}) {
-  return callSidecarApi('/api/account-scope/config', {
-    method: 'POST',
-    body: { customWeeklyBudgetUsd: Number(customWeeklyBudgetUsd || 0) || 0 },
-  });
-}
-
 export function startAsyncTelemetryLoop(intervalMs = 2000, { useCapsule, initialDelay = 0 } = {}) {
   stopAsyncTelemetryLoop();
   loopActive = true;

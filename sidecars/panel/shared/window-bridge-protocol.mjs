@@ -33,7 +33,6 @@ export const BRIDGE_API_ROUTE_DEFS = Object.freeze([
   Object.freeze({ path: '/api/cloud-team/sync', method: 'POST', action: 'cloud_team_sync' }),
   Object.freeze({ path: '/api/cloud-team/stats', method: 'POST', action: 'cloud_team_stats' }),
   Object.freeze({ path: '/api/account-scope/summary', method: 'POST', action: 'account_scope_summary' }),
-  Object.freeze({ path: '/api/account-scope/config', method: 'POST', action: 'account_scope_config' }),
 ]);
 
 export const BRIDGE_API_PATHS = Object.freeze(BRIDGE_API_ROUTE_DEFS.map((r) => r.path));

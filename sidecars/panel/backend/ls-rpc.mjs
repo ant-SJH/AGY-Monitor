@@ -22,6 +22,7 @@ const READ_ONLY_LS_METHODS = new Set([
   'GetUserStatus',
   'GetAllCascadeTrajectories',
   'GetCascadeTrajectory',
+  'RetrieveUserQuotaSummary',
 ]);
 
 let loopbackHttpsModulePromise = null;
