@@ -2942,16 +2942,15 @@ html[data-standalone="true"] .app-shell {
 
 /* --- 1. 消费概览顶栏与指标矩阵 (Consumption Overview Matrix) --- */
 .cons-overview-head {
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
 
 .cons-overview-title {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 

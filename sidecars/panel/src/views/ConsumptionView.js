@@ -504,6 +504,7 @@ export const ConsumptionView = defineComponent({
       const displayLabel = acctInfo?.accountLabel || acctInfo?.emailMasked || '';
       const avail = Boolean(accountScopeData?.available && displayLabel);
       patchAttr(accountScopeBtn, 'hidden', !avail);
+      patchAttr(dateSpanBadge, 'hidden', avail);
       if (!avail) return;
       patchText(accountEmailEl, displayLabel);
       const hasTier = Boolean(acctInfo.tierShort);
@@ -544,7 +545,7 @@ export const ConsumptionView = defineComponent({
       patchText(
         col.totalEl,
         est.estTotalUsd !== null && est.estTotalUsd !== undefined
-          ? `~${formatUsd(est.estTotalUsd)}`
+          ? formatUsd(est.estTotalUsd)
           : t('cons.acctEstPending')
       );
 

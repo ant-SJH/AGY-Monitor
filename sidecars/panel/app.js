@@ -21638,6 +21638,7 @@ const acctInfo = accountScopeData?.account;
 const displayLabel = acctInfo?.accountLabel || acctInfo?.emailMasked || '';
 const avail = Boolean(accountScopeData?.available && displayLabel);
 patchAttr(accountScopeBtn, 'hidden', !avail);
+patchAttr(dateSpanBadge, 'hidden', avail);
 if (!avail) return;
 patchText(accountEmailEl, displayLabel);
 const hasTier = Boolean(acctInfo.tierShort);
@@ -21674,7 +21675,7 @@ est.msUntilReset > 0
 patchText(
 col.totalEl,
 est.estTotalUsd !== null && est.estTotalUsd !== undefined
-? `~${formatUsd(est.estTotalUsd)}`
+? formatUsd(est.estTotalUsd)
 : t('cons.acctEstPending')
 );
 patchText(col.pctEl, `${usedPct.toFixed(1)}%`);
