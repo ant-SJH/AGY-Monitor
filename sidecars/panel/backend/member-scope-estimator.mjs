@@ -25,6 +25,8 @@ const CLOUD_TEAM_STATE_PATH = join(DATA_DIR, 'cloud_team_state.json');
 const FIVE_HOURS_MS = 5 * 3_600_000;
 const SEVEN_DAYS_MS = 7 * 86_400_000;
 const WEEKLY_WINDOW_THRESHOLD_MS = 6 * 3_600_000;
+const CYCLE_START_SKEW_MS = 15_000;
+const MAX_STEP_DURATION_MS = 15 * 60_000;
 const STEP_OWNER_RETENTION_MS = 45 * 86_400_000;
 const OBSERVE_STEPS_THROTTLE_MS = 2_500;
 const MIN_FRACTION_FOR_EST = 0.005;
@@ -397,7 +399,10 @@ export function observeCurrentAccountUserStatus(userStatus) {
     if (!existed && gemini5hFallback?.resetTimeMs > nowMs) {
       const msLeft = gemini5hFallback.resetTimeMs - nowMs;
       if (msLeft <= WEEKLY_WINDOW_THRESHOLD_MS) {
-        initialGuardMs = Math.max(nowMs - FIVE_HOURS_MS, gemini5hFallback.resetTimeMs - FIVE_HOURS_MS);
+        initialGuardMs = Math.max(
+          nowMs - FIVE_HOURS_MS - 60_000,
+          gemini5hFallback.resetTimeMs - FIVE_HOURS_MS - 60_000
+        );
       }
     }
 
@@ -579,12 +584,15 @@ function computeGeminiCycleEstimate({
   const cycleStartMs =
     resetTimeMs > nowMs ? resetTimeMs - cycleDurationMs : nowMs - cycleDurationMs;
 
-  // Strictly sum ONLY Gemini steps inside [cycleStartMs, nowMs] (previous cycle excluded)
+  // Strictly sum ONLY Gemini steps billed inside [cycleStartMs, nowMs] (previous cycle excluded).
+  // Use step completion time (createdAtMs + totalDurationSec) plus a small clock-skew grace so the
+  // very first request that opened the 5H/weekly quota bucket on Google's server is never dropped.
   let cycleUsedUsd = 0;
   let cycleUsedTokens = 0;
   let cycleCalls = 0;
   for (const s of geminiSteps) {
-    if (s.tMs >= cycleStartMs && s.tMs <= nowMs + 60_000) {
+    const billingMs = Number.isFinite(s.endMs) && s.endMs >= s.tMs ? s.endMs : s.tMs;
+    if (billingMs >= cycleStartMs - CYCLE_START_SKEW_MS && s.tMs <= nowMs + 60_000) {
       cycleUsedUsd += s.costUsd;
       cycleUsedTokens += s.tokens;
       cycleCalls += 1;
@@ -765,8 +773,14 @@ export async function getCurrentAccountScopeSummary({
     const cacheTok = Math.max(0, Math.floor(Number(st.cacheReadTokens || 0)));
     const outTok = Math.max(0, Math.floor(Number(st.outputTokens || 0)));
     const rawCost = computeStepCost(st, mInfo?.pricing);
+    const durSec = Number(st.totalDurationSec || 0);
+    const durationMs =
+      Number.isFinite(durSec) && durSec > 0
+        ? Math.min(Math.round(durSec * 1000), MAX_STEP_DURATION_MS)
+        : 0;
     geminiSteps.push({
       tMs,
+      endMs: tMs + durationMs,
       tokens: inTok + cacheTok + outTok,
       costUsd: Number.isFinite(rawCost) && rawCost > 0 ? rawCost : 0,
     });

@@ -252,3 +252,109 @@ test('Gemini-only 5H & weekly cycle estimator excludes previous cycles and Claud
   assert.equal(sumReset.geminiQuota.fiveHour.estTotalUsd, null);
   assert.equal(sumReset.geminiQuota.weekly.estTotalUsd, null);
 });
+
+test('5H cycle includes the opening step whose start predates resetTime-5h while billing completes inside the cycle', async (t) => {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'agy-acct-opening-'));
+  const stateFile = join(tmpDir, 'current_account_scope.json');
+  setCurrentAccountScopePathForTest(stateFile);
+  t.after(() => {
+    setCurrentAccountScopePathForTest('');
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const nowMs = Date.now();
+  // 5H bucket opened 3 minutes ago on server
+  const cycleStartMs = nowMs - 3 * 60_000;
+  const fiveHourResetIso = new Date(cycleStartMs + 5 * 3_600_000).toISOString();
+  const weeklyResetIso = new Date(nowMs + 4 * 86_400_000).toISOString();
+  const resolver = createStepModelResolver();
+
+  observeCurrentAccountUserStatus({
+    email: 'opening@gmail.com',
+    userTier: { id: 'g1-pro-tier', name: 'Google AI Pro' },
+    cascadeModelConfigData: {
+      clientModelConfigs: [
+        {
+          modelId: 'gemini-4-neon-high',
+          label: 'Gemini 4 Neon (High)',
+          quotaInfo: { remainingFraction: 0.9, resetTime: fiveHourResetIso },
+        },
+      ],
+    },
+  });
+
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const diskBefore = JSON.parse(readFileSync(stateFile, 'utf8'));
+  diskBefore.accountSwitchGuardMs = nowMs - 24 * 3_600_000;
+  writeFileSync(stateFile, JSON.stringify(diskBefore), 'utf8');
+
+  const steps = [
+    // Previous cycle step ended 2m before cycleStartMs -> MUST remain excluded
+    {
+      stepIndex: 0,
+      createdAtMs: cycleStartMs - 140_000,
+      totalDurationSec: 10,
+      isComplete: true,
+      modelKey: 'MODEL_PLACEHOLDER_M532',
+      responseModel: 'gemini-4-neon-high',
+      inputTokens: 1_000_000,
+      cacheReadTokens: 0,
+      outputTokens: 200_000, // $6.00
+    },
+    // Opening step started 12s before server cycleStartMs, took 21s to finish (completed 9s AFTER cycleStartMs) -> MUST be included!
+    {
+      stepIndex: 1,
+      createdAtMs: cycleStartMs - 12_000,
+      totalDurationSec: 21,
+      isComplete: true,
+      modelKey: 'MODEL_PLACEHOLDER_M532',
+      responseModel: 'gemini-4-neon-high',
+      inputTokens: 500_000,
+      cacheReadTokens: 0,
+      outputTokens: 100_000, // $3.00
+    },
+    // Second step started inside cycle -> MUST be included
+    {
+      stepIndex: 2,
+      createdAtMs: cycleStartMs + 20_000,
+      totalDurationSec: 15,
+      isComplete: true,
+      modelKey: 'MODEL_PLACEHOLDER_M532',
+      responseModel: 'gemini-4-neon-high',
+      inputTokens: 500_000,
+      cacheReadTokens: 0,
+      outputTokens: 100_000, // $3.00
+    },
+  ];
+
+  const fakeStore = {
+    listCachedTrajectoryEntries: () => [['conv-open', { appSource: 'desktop', steps }]],
+  };
+  observeCurrentAccountSteps(fakeStore, resolver, { force: true });
+
+  const sum = await getCurrentAccountScopeSummary({
+    range: 'today',
+    cacheStore: fakeStore,
+    resolveStepModel: resolver,
+    refreshUserStatus: false,
+    quotaSummaryOverride: {
+      response: {
+        groups: [
+          {
+            displayName: 'Gemini Models',
+            buckets: [
+              { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.9, resetTime: fiveHourResetIso },
+              { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.8, resetTime: weeklyResetIso },
+            ],
+          },
+        ],
+      },
+    },
+    nowMs,
+  });
+
+  // Both stepIndex 1 ($3) and stepIndex 2 ($3) counted -> $6.00; stepIndex 0 excluded
+  assert.equal(sum.geminiQuota.fiveHour.cycleCalls, 2);
+  assert.ok(sum.geminiQuota.fiveHour.cycleUsedUsd > 5.9 && sum.geminiQuota.fiveHour.cycleUsedUsd < 6.1);
+  assert.ok(sum.geminiQuota.fiveHour.estTotalUsd > 59 && sum.geminiQuota.fiveHour.estTotalUsd < 61);
+});
