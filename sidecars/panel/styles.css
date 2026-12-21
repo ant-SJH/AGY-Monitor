@@ -2942,7 +2942,6 @@ html[data-standalone="true"] .app-shell {
 
 /* --- 1. 消费概览顶栏与指标矩阵 (Consumption Overview Matrix) --- */
 .cons-overview-head {
-  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
@@ -2952,257 +2951,6 @@ html[data-standalone="true"] .app-shell {
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-
-.cons-account-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  line-height: 1.4;
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-subtle);
-  color: var(--text-muted);
-  cursor: pointer;
-  white-space: nowrap;
-  max-width: 100%;
-  transition:
-    background-color var(--dur-instant) var(--ease-fast),
-    border-color var(--dur-instant) var(--ease-fast),
-    color var(--dur-instant) var(--ease-fast);
-}
-
-.cons-account-pill:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.cons-account-pill.is-active {
-  background: var(--accent-primary-soft);
-  border-color: var(--accent-primary-border);
-  color: var(--accent-primary);
-}
-
-.cons-account-pill[hidden] {
-  display: none !important;
-}
-
-.cons-account-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  border: 1.5px solid currentColor;
-  background: transparent;
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-
-.cons-account-pill.is-active .cons-account-dot {
-  border: none;
-  background: currentColor;
-}
-
-.cons-account-email {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 150px;
-}
-
-.cons-account-tier {
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  padding: 0 5px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  flex-shrink: 0;
-}
-
-.cons-account-x {
-  display: inline-flex;
-  align-items: center;
-  opacity: 0.72;
-  flex-shrink: 0;
-}
-
-.cons-account-pill:not(.is-active) .cons-account-x {
-  display: none;
-}
-
-.cons-acct-quota-panel[hidden] {
-  display: none !important;
-}
-
-.cons-quota-head {
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.cons-quota-head-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.cons-quota-tier-badge {
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.cons-quota-tier-badge[hidden] {
-  display: none !important;
-}
-
-.cons-quota-matrix {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--border-hairline);
-}
-
-.cons-quota-col {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px 2px 0;
-  min-width: 0;
-}
-
-.cons-quota-col + .cons-quota-col {
-  padding: 10px 0 2px 14px;
-  border-left: 1px solid var(--border-hairline);
-}
-
-@media (max-width: 460px) {
-  .cons-quota-matrix {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .cons-quota-col {
-    padding: 10px 0;
-  }
-  .cons-quota-col + .cons-quota-col {
-    padding: 10px 0 2px;
-    border-left: none;
-    border-top: 1px solid var(--border-hairline);
-  }
-}
-
-@container agy-panel (max-width: 460px) {
-  .cons-quota-matrix {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .cons-quota-col {
-    padding: 10px 0;
-  }
-  .cons-quota-col + .cons-quota-col {
-    padding: 10px 0 2px;
-    border-left: none;
-    border-top: 1px solid var(--border-hairline);
-  }
-}
-
-.cons-quota-row-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-width: 0;
-}
-
-.cons-quota-label {
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.cons-quota-reset {
-  font-size: var(--fs-2xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.cons-quota-row-hero {
-  display: flex;
-  align-items: baseline;
-  min-width: 0;
-}
-
-.cons-quota-total {
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  color: var(--text-primary);
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-}
-
-.cons-quota-bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.cons-acct-bar {
-  flex: 1;
-  min-width: 0;
-  height: 5px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-track);
-  overflow: hidden;
-}
-
-.cons-acct-pct-text {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.cons-acct-pct-text.is-ok {
-  color: var(--metric-ok);
-}
-
-.cons-acct-pct-text.is-warn {
-  color: var(--metric-warn);
-}
-
-.cons-acct-pct-text.is-danger {
-  color: var(--metric-bad);
-}
-
-.cons-acct-bar-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  transition: width 0.25s var(--ease-fast);
-}
-
-.cons-acct-bar-fill.is-ok {
-  background: var(--metric-ok);
-}
-
-.cons-acct-bar-fill.is-warn {
-  background: var(--metric-warn);
-}
-
-.cons-acct-bar-fill.is-danger {
-  background: var(--metric-bad);
-}
-
-.cons-quota-foot {
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .cons-overview-controls {
@@ -5756,6 +5504,267 @@ html[data-standalone="true"] .app-shell {
   flex-wrap: wrap;
   font-size: var(--fs-sm);
   color: var(--text-secondary);
+}
+
+/* --- src/styles/views-account-quota.css --- */
+/*
+ * Fork 独立样式：用量统计账号胶囊与 Gemini 5H / 周额度预估卡片 (views-account-quota.css).
+ * 外置为独立文件以避免与上游 views-consumption.css 产生合并冲突。
+ */
+
+.cons-overview-head {
+  align-items: center;
+}
+
+.cons-account-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 100%;
+  transition:
+    background-color var(--dur-instant) var(--ease-fast),
+    border-color var(--dur-instant) var(--ease-fast),
+    color var(--dur-instant) var(--ease-fast);
+}
+
+.cons-account-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.cons-account-pill.is-active {
+  background: var(--accent-primary-soft);
+  border-color: var(--accent-primary-border);
+  color: var(--accent-primary);
+}
+
+.cons-account-pill[hidden] {
+  display: none !important;
+}
+
+.cons-account-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid currentColor;
+  background: transparent;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.cons-account-pill.is-active .cons-account-dot {
+  border: none;
+  background: currentColor;
+}
+
+.cons-account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.cons-account-tier {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  flex-shrink: 0;
+}
+
+.cons-account-x {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.cons-account-pill:not(.is-active) .cons-account-x {
+  display: none;
+}
+
+.cons-acct-quota-panel[hidden] {
+  display: none !important;
+}
+
+.cons-quota-head {
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cons-quota-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cons-quota-tier-badge {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.cons-quota-tier-badge[hidden] {
+  display: none !important;
+}
+
+.cons-quota-matrix {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--border-hairline);
+}
+
+.cons-quota-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 2px 0;
+  min-width: 0;
+}
+
+.cons-quota-col + .cons-quota-col {
+  padding: 10px 0 2px 14px;
+  border-left: 1px solid var(--border-hairline);
+}
+
+@media (max-width: 460px) {
+  .cons-quota-matrix {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cons-quota-col {
+    padding: 10px 0;
+  }
+  .cons-quota-col + .cons-quota-col {
+    padding: 10px 0 2px;
+    border-left: none;
+    border-top: 1px solid var(--border-hairline);
+  }
+}
+
+@container agy-panel (max-width: 460px) {
+  .cons-quota-matrix {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cons-quota-col {
+    padding: 10px 0;
+  }
+  .cons-quota-col + .cons-quota-col {
+    padding: 10px 0 2px;
+    border-left: none;
+    border-top: 1px solid var(--border-hairline);
+  }
+}
+
+.cons-quota-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cons-quota-label {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.cons-quota-reset {
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.cons-quota-row-hero {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.cons-quota-total {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.cons-quota-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cons-acct-bar {
+  flex: 1;
+  min-width: 0;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-track);
+  overflow: hidden;
+}
+
+.cons-acct-pct-text {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cons-acct-pct-text.is-ok {
+  color: var(--metric-ok);
+}
+
+.cons-acct-pct-text.is-warn {
+  color: var(--metric-warn);
+}
+
+.cons-acct-pct-text.is-danger {
+  color: var(--metric-bad);
+}
+
+.cons-acct-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width 0.25s var(--ease-fast);
+}
+
+.cons-acct-bar-fill.is-ok {
+  background: var(--metric-ok);
+}
+
+.cons-acct-bar-fill.is-warn {
+  background: var(--metric-warn);
+}
+
+.cons-acct-bar-fill.is-danger {
+  background: var(--metric-bad);
+}
+
+.cons-quota-foot {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* --- src/styles/overlay.css --- */

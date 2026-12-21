@@ -10,11 +10,11 @@ import { h, patchAttr, patchClasses, patchText } from '../core/domPatch.js';
 import { formatCompactTokens } from '../../shared/telemetry-display-rules.mjs';
 import { createSvgIcon } from '../icons/SvgIcon.js';
 import { i18nStore, t } from '../i18n/index.js';
+import { telemetryStore } from '../store/telemetryStore.js';
 import {
   fetchCloudTeamStatsClient,
   syncCloudTeamNowClient,
-  telemetryStore,
-} from '../store/telemetryStore.js';
+} from '../store/forkTelemetryActions.js';
 import { getVisibleMonitorView, showUiToast, uiStore } from '../store/uiStore.js';
 import { CustomScrollbar } from '../components/ui/CustomScrollbar.js';
 import { SegmentedControl } from '../components/ui/SegmentedControl.js';

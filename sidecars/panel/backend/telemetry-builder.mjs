@@ -65,14 +65,10 @@ import {
 
 // === Fork extensions (kept separated from upstream imports to avoid adjacent-line merge conflicts) ===
 import {
-  getCloudTeamPublicStatus,
-  observeLocalLedgerSnapshot,
-  observeRuntimeAccountEmail,
-} from './cloud-team-sync.mjs';
-import {
-  observeCurrentAccountSteps,
-  observeCurrentAccountUserStatus,
-} from './member-scope-estimator.mjs';
+  getForkTelemetryFields,
+  onForkStepsObserved,
+  onForkUserStatusObserved,
+} from './fork-telemetry-hooks.mjs';
 
 const MAX_RECENT_QUICK_STATS = 30;
 const MAX_CONVERSATION_ASSEMBLY_CACHE = 8;
@@ -1649,19 +1645,8 @@ async function queryTelemetryModels(endpoint, forceRefresh) {
         .catch(() => null);
     }
   }
-  // 仅读取静态模型配置列表用于占位符名称映射（绝不提取用户身份或订阅配额信息到前端遥测）
-  if (!isRemote && userStatus?.email) {
-    try {
-      observeRuntimeAccountEmail(userStatus.email);
-    } catch {
-      // 忽略旁路邮箱哈希比对异常
-    }
-    try {
-      observeCurrentAccountUserStatus(userStatus);
-    } catch {
-      // 忽略旁路当前账号配额观测异常
-    }
-  }
+  // 仅读取静态模型配置列表用于占位符名称映射（绝不提取用户身份或订阅配额信息）
+  onForkUserStatusObserved(isRemote, userStatus);
   const clientConfigs = userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
   return userStatus ? buildDynamicModelMap(clientConfigs) : null;
 }
@@ -1738,18 +1723,7 @@ export async function buildTelemetryPayloadInternal(
   const capsule = filterOpts.scope === 'capsule';
 
   const resolveStepModel = createStepModelResolver(dynamicModelMap);
-  if (!isRemote) {
-    try {
-      observeLocalLedgerSnapshot(cacheStore, resolveStepModel);
-    } catch {
-      // 忽略旁路车队账本扫描异常
-    }
-    try {
-      observeCurrentAccountSteps(cacheStore, resolveStepModel);
-    } catch {
-      // 忽略旁路当前账号分账扫描异常
-    }
-  }
+  onForkStepsObserved(isRemote, cacheStore, resolveStepModel);
 
   // 3. 计算当前活跃根会话及其子代理的步骤指标、10 通道上下文拆解与按模型汇总
   const knownUpstreamByModelKey = buildKnownUpstreamModelMap(cacheStore);
@@ -2131,7 +2105,7 @@ export async function buildTelemetryPayloadInternal(
     cliStatusLine: getCliStatusLineRuntimeStatus({ maxAgeMs: forceRefresh ? 0 : 30_000 }),
     settings,
     cloudStatus: getCloudStatus(),
-    cloudTeam: getCloudTeamPublicStatus(),
+    ...getForkTelemetryFields(),
     ...(sessions.requestOnlyConversationId
       ? { requestOnlyConversationId: sessions.requestOnlyConversationId }
       : {}),

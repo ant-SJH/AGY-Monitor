@@ -41,7 +41,11 @@ jobs:
           git fetch "https://github.com/${UPSTREAM_REPO}.git" main:refs/remotes/upstream/main
           UPSTREAM_SHA=$(git rev-parse refs/remotes/upstream/main)
           FORK_SHA=$(git rev-parse HEAD)
+          UPSTREAM_VER=$(git show refs/remotes/upstream/main:plugin.json | node -e "const v=JSON.parse(require('node:fs').readFileSync(0,'utf8')).version||'';console.log(String(v).replace(/[^0-9A-Za-z._-]/g,''))")
+          CONFLICT_KEY="${UPSTREAM_VER:-$UPSTREAM_SHA}"
           echo "upstream_sha=${UPSTREAM_SHA}" >> "$GITHUB_OUTPUT"
+          echo "upstream_ver=${UPSTREAM_VER}" >> "$GITHUB_OUTPUT"
+          echo "conflict_key=${CONFLICT_KEY}" >> "$GITHUB_OUTPUT"
           echo "fork_sha=${FORK_SHA}" >> "$GITHUB_OUTPUT"
           if git merge-base --is-ancestor refs/remotes/upstream/main HEAD; then
             echo "has_upstream=false" >> "$GITHUB_OUTPUT"
@@ -51,23 +55,23 @@ jobs:
             echo "Found new commits from upstream ${UPSTREAM_REPO} (${UPSTREAM_SHA})."
           fi
 
-      - name: Check whether this conflict was already reported (schedule dedup)
+      - name: Check whether this upstream version conflict was already reported
         id: conflict_cache
         if: steps.check.outputs.has_upstream == 'true' && github.event_name == 'schedule'
         uses: actions/cache/restore@v4
         with:
           path: /tmp/upstream-conflict-seen.txt
-          key: upstream-conflict-v1-${{ steps.check.outputs.upstream_sha }}-${{ steps.check.outputs.fork_sha }}
+          key: upstream-conflict-v2-${{ steps.check.outputs.conflict_key }}-${{ steps.check.outputs.fork_sha }}
 
       - name: Skip duplicate scheduled failure notification
         if: steps.check.outputs.has_upstream == 'true' && github.event_name == 'schedule' && steps.conflict_cache.outputs.cache-hit == 'true'
         run: |
-          echo "Conflict between fork ${{ steps.check.outputs.fork_sha }} and upstream ${{ steps.check.outputs.upstream_sha }} was already reported in a previous scheduled run. Skipping duplicate failure alert."
+          echo "Conflict between fork ${{ steps.check.outputs.fork_sha }} and upstream v${{ steps.check.outputs.conflict_key }} was already reported in a previous scheduled run. Skipping duplicate failure alert."
           if [ -n "$GITHUB_STEP_SUMMARY" ]; then
             {
-              echo "## ⏭️ 已跳过重复冲突告警"
+              echo "## ⏭️ 已跳过重复冲突告警（上游 v${{ steps.check.outputs.conflict_key }}）"
               echo ""
-              echo "当前 Fork (\`${{ steps.check.outputs.fork_sha }}\`) 与上游 (\`${{ steps.check.outputs.upstream_sha }}\`) 之间存在此前已上报的代码冲突，待手工合并或上游推送新提交后将自动恢复同步；也可随时点击 **Run workflow** 手动重试。"
+              echo "当前 Fork (\`${{ steps.check.outputs.fork_sha }}\`) 与上游 **v${{ steps.check.outputs.conflict_key }}** (\`${{ steps.check.outputs.upstream_sha }}\`) 之间存在此前已上报的合并冲突。按「每个上游版本最多警告一次」策略跳过本次告警，待手工合并、上游发布新版本或手动点击 **Run workflow** 后自动恢复。"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -184,6 +188,43 @@ jobs:
               return out.join('\n');
             }
 
+            function mergeAdditiveListLines(ours, theirs) {
+              const isSafeListLine = (line) => {
+                const t = line.trim();
+                if (!t || t.startsWith('//')) return true;
+                // String literal array entry, single-line object entry, or simple key: value entry ending with comma
+                if (/^['"][^'"]+['"]\s*,$/.test(t)) return true;
+                if (/^\.\.\.[A-Za-z_$][\w$]*\s*,$/.test(t)) return true;
+                if (/^\{[^{}\r\n]+\}\s*,$/.test(t)) return true;
+                if (/^(?:['"][^'"]+['"]|[A-Za-z_$][\w$]*)\s*:\s*[^,\r\n]+\s*,$/.test(t)) return true;
+                return false;
+              };
+              const oLines = ours.split(/\r?\n/).filter((l) => l.trim() !== '');
+              const tLines = theirs.split(/\r?\n/).filter((l) => l.trim() !== '');
+              if (oLines.length === 0 || tLines.length === 0) return null;
+              if (!oLines.every(isSafeListLine) || !tLines.every(isSafeListLine)) return null;
+              // Require both sides to only introduce distinct additive lines (no edited conflicting values for the same key)
+              const extractKey = (l) => {
+                const m = l.trim().match(/^(?:(['"])([^'"]+)\1|([A-Za-z_$][\w$]*))\s*:/);
+                return m ? (m[2] || m[3]) : null;
+              };
+              const seenLines = new Set();
+              const seenKeys = new Map();
+              const merged = [];
+              for (const l of [...tLines, ...oLines]) {
+                const norm = l.trim();
+                if (seenLines.has(norm)) continue;
+                const k = extractKey(l);
+                if (k !== null) {
+                  if (seenKeys.has(k) && seenKeys.get(k) !== norm) return null;
+                  seenKeys.set(k, norm);
+                }
+                seenLines.add(norm);
+                merged.push(l);
+              }
+              return merged.join('\n');
+            }
+
             const conflictRe = /<<<<<<< [^\r\n]*\r?\n([\s\S]*?)=======\r?\n([\s\S]*?)>>>>>>> [^\r\n]*/g;
             for (const file of unmerged) {
               if (!/\.(?:m?js)$/.test(file)) continue;
@@ -192,7 +233,7 @@ jobs:
               let count = 0;
               const resolved = src.replace(conflictRe, (_full, ours, theirs) => {
                 count += 1;
-                const merged = mergeImportBlocks(ours, theirs);
+                const merged = mergeImportBlocks(ours, theirs) ?? mergeAdditiveListLines(ours, theirs);
                 if (merged === null) {
                   failed = true;
                   return _full;
@@ -202,7 +243,7 @@ jobs:
               if (!failed && count > 0 && !/^(?:<<<<<<<|=======|>>>>>>>)/m.test(resolved)) {
                 writeFileSync(file, resolved, 'utf8');
                 execFileSync('git', ['add', '--', file]);
-                console.log(`Auto-resolved pure ES import conflict(s) in ${file}`);
+                console.log(`Auto-resolved pure import / additive-list conflict(s) in ${file}`);
               }
             }
           EOF
@@ -223,12 +264,12 @@ jobs:
             fi
           fi
 
-      - name: Remember reported conflict for schedule dedup
+      - name: Remember reported conflict for per-version schedule dedup
         if: steps.check.outputs.has_upstream == 'true' && steps.merge.outputs.merged == 'false'
         uses: actions/cache/save@v4
         with:
           path: /tmp/upstream-conflict-seen.txt
-          key: upstream-conflict-v1-${{ steps.check.outputs.upstream_sha }}-${{ steps.check.outputs.fork_sha }}
+          key: upstream-conflict-v2-${{ steps.check.outputs.conflict_key }}-${{ steps.check.outputs.fork_sha }}
 
       - name: Report merge conflict (Summary + optional Issue)
         if: steps.check.outputs.has_upstream == 'true' && steps.merge.outputs.merged == 'false'
@@ -241,7 +282,7 @@ jobs:
               : '(unknown)';
             const body = [
               'GitHub Actions 自动合并上游更新时检测到代码冲突，已自动中止合并，未改动 `main` 分支。',
-              '（为避免每日重复告警，同一上游提交仅触发本次失败通知，待手工合并或上游推送新提交后恢复。）',
+              '（按「每个上游版本最多警告一次」策略，后续定时任务对同一上游版本将静默跳过，待手工合并或上游发新版本后自动恢复。）',
               '',
               '### 冲突文件',
               '```',

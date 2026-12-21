@@ -52,9 +52,11 @@ const BACKEND_MODULE_FILES = [
   '../backend/local-scanner.mjs',
   '../backend/usage-aggregator.mjs',
   '../backend/member-scope-estimator.mjs',
+  '../backend/fork-telemetry-hooks.mjs',
   '../backend/telemetry-builder.mjs',
   '../backend/desktop-launcher-config.mjs',
   '../backend/window-bridge.mjs',
+  '../backend/fork-api-actions.mjs',
   '../backend/api-actions.mjs',
   '../main.mjs',
 ];

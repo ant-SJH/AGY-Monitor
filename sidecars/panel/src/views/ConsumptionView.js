@@ -42,7 +42,6 @@ import { i18nStore, t } from '../i18n/index.js';
 import { createSvgIcon, patchSvgIcon } from '../icons/SvgIcon.js';
 import { ActionMenu } from '../components/ui/ActionMenu.js';
 import {
-  fetchAccountScopeSummaryClient,
   matchesConsumptionRange,
   prefetchConsumptionPresets,
   selectConsumptionTimeRange,
@@ -60,6 +59,9 @@ import { SegmentedControl } from '../components/ui/SegmentedControl.js';
 import {
   partitionModelSegments,
 } from '../components/widgets/ConsumptionBreakdownRows.js';
+
+// === Fork extensions ===
+import { createAccountQuotaSection } from './AccountQuotaSection.js';
 
 /** 消耗统计顶栏支持的时间范围预设项 */
 function getConsumptionTimeRangeOptions() {
@@ -98,24 +100,6 @@ function ceilToEndOfMinuteMs(ms) {
   const d = new Date(n);
   d.setSeconds(59, 999);
   return d.getTime();
-}
-
-function formatDurationShortMs(ms) {
-  const totalMin = Math.max(0, Math.ceil(Number(ms || 0) / 60_000));
-  if (totalMin < 60) return `${totalMin}m`;
-  const totalHours = Math.floor(totalMin / 60);
-  const remMin = totalMin % 60;
-  if (totalHours < 24) return remMin > 0 ? `${totalHours}h ${remMin}m` : `${totalHours}h`;
-  const days = Math.floor(totalHours / 24);
-  const remHours = totalHours % 24;
-  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
-}
-
-function resolveQuotaToneClass(usedPct) {
-  const n = Number(usedPct || 0);
-  if (n >= 85) return 'is-danger';
-  if (n >= 60) return 'is-warn';
-  return 'is-ok';
 }
 
 const CONSUMPTION_MODEL_COLUMNS = Object.freeze([
@@ -296,38 +280,16 @@ export const ConsumptionView = defineComponent({
     );
 
     // --- Section 1: 用量概览矩阵 (4 列核心指标 + Token 构成小字 + 底部 4 段比例条) ---
-    let accountFilterEnabled = true;
-    let accountScopeData = null;
-    let accountScopeReqSeq = 0;
-    let lastAccountFetchKey = '';
-    let lastAccountFetchAtMs = 0;
-
     const dateSpanBadge = h('span', { className: 'cons-badge text-mono', text: '-- ~ --' });
-    const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
-    const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
-    const accountTierEl = h('span', { className: 'cons-account-tier', hidden: true, text: '' });
-    const accountCloseIcon = h('span', { className: 'cons-account-x', 'aria-hidden': 'true' }, [
-      createSvgIcon('close', { size: 10 }),
-    ]);
-    const accountScopeBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'cons-account-pill is-active',
-        hidden: true,
-        'aria-pressed': 'true',
-        onClick: () => {
-          accountFilterEnabled = !accountFilterEnabled;
-          syncAccountScopePill();
-          if (accountFilterEnabled && latestSlice) {
-            void loadAccountScopeSummary({ force: false });
-          }
-          lastRenderedTuple = null;
-          if (latestSlice) renderConsumptionData(latestSlice);
-        },
+    const accountQuota = createAccountQuotaSection({
+      dateSpanBadge,
+      onStateChanged: () => {
+        lastRenderedTuple = null;
+        if (getVisibleMonitorView() === 'consumption' && latestSlice) {
+          renderConsumptionData(latestSlice);
+        }
       },
-      [accountDotEl, accountEmailEl, accountTierEl, accountCloseIcon]
-    );
+    });
 
     const heroTotalTokens = h('strong', { className: 'cons-hero-num text-mono', text: '0' });
     const heroSplitInputLabel = h('span', { text: t('cons.footInput') });
@@ -357,23 +319,13 @@ export const ConsumptionView = defineComponent({
     const overviewSegBar = createFourSegmentBar();
     function getExportTelemetry() {
       const { telemetry, selectedTimeRange, customStartMs, customEndMs } = telemetryStore.getState();
-      if (
-        accountFilterEnabled &&
-        accountScopeData?.available &&
-        accountScopeData.consumption &&
-        matchesConsumptionRange(
-          accountScopeData.consumption.selectedRange,
-          selectedTimeRange,
-          customStartMs,
-          customEndMs
-        )
-      ) {
-        return {
-          ...telemetry,
-          consumption: accountScopeData.consumption,
-          modelBreakdown: accountScopeData.modelBreakdown || [],
-        };
-      }
+      const filtered = accountQuota.resolveExportTelemetry(
+        telemetry,
+        selectedTimeRange,
+        customStartMs,
+        customEndMs
+      );
+      if (filtered) return filtered;
       return matchesConsumptionRange(
         telemetry?.consumption?.selectedRange, selectedTimeRange, customStartMs, customEndMs
       ) ? telemetry : null;
@@ -449,7 +401,7 @@ export const ConsumptionView = defineComponent({
       h('div', { className: 'panel-header cons-overview-head' }, [
         h('span', { className: 'panel-title cons-overview-title' }, [
           dateSpanBadge,
-          accountScopeBtn,
+          accountQuota.pillEl,
         ]),
         h('div', { className: 'cons-overview-controls' }, [
           timeFilterSwitch.el,
@@ -461,180 +413,6 @@ export const ConsumptionView = defineComponent({
       overviewSegBar.el,
       heroTokenSplitSub,
     ]);
-
-    // --- Section 1.5: 当前登录账号 Gemini 5H & 周额度双列对称预估卡片 ---
-    const acctQuotaTitleEl = h('span', { text: t('cons.acctQuotaTitle') });
-    const acctQuotaTierBadgeEl = h('span', { className: 'cons-quota-tier-badge', hidden: true, text: '' });
-
-    function createQuotaColumn(labelKey) {
-      const labelEl = h('span', { className: 'cons-quota-label', text: t(labelKey) });
-      const resetEl = h('span', { className: 'cons-quota-reset text-mono', text: '' });
-      const totalEl = h('strong', { className: 'cons-quota-total text-mono', text: t('cons.acctEstPending') });
-      const pctEl = h('span', { className: 'cons-acct-pct-text is-ok text-mono', text: '0%' });
-      const barFillEl = h('div', { className: 'cons-acct-bar-fill is-ok', style: 'width:0%;' });
-      const footEl = h('div', { className: 'cons-quota-foot text-mono', text: '' });
-      const el = h('div', { className: 'cons-quota-col' }, [
-        h('div', { className: 'cons-quota-row-top' }, [labelEl, resetEl]),
-        h('div', { className: 'cons-quota-row-hero' }, [totalEl]),
-        h('div', { className: 'cons-quota-bar-row' }, [
-          h('div', { className: 'cons-acct-bar' }, [barFillEl]),
-          pctEl,
-        ]),
-        footEl,
-      ]);
-      return { el, labelEl, resetEl, totalEl, pctEl, barFillEl, footEl };
-    }
-
-    const quota5hCol = createQuotaColumn('cons.acct5hTitle');
-    const quotaWeekCol = createQuotaColumn('cons.acctWeekTitle');
-
-    const accountQuotaPanel = h('section', { className: 'panel cons-acct-quota-panel', hidden: true }, [
-      h('div', { className: 'panel-header cons-quota-head' }, [
-        h('span', { className: 'panel-title cons-quota-head-title' }, [
-          createSvgIcon('clock', { size: 13 }),
-          acctQuotaTitleEl,
-        ]),
-        acctQuotaTierBadgeEl,
-      ]),
-      h('div', { className: 'cons-quota-matrix' }, [quota5hCol.el, quotaWeekCol.el]),
-    ]);
-
-    function syncAccountScopePill() {
-      const acctInfo = accountScopeData?.account;
-      const displayLabel = acctInfo?.accountLabel || acctInfo?.emailMasked || '';
-      const avail = Boolean(accountScopeData?.available && displayLabel);
-      patchAttr(accountScopeBtn, 'hidden', !avail);
-      patchAttr(dateSpanBadge, 'hidden', avail);
-      if (!avail) return;
-      patchText(accountEmailEl, displayLabel);
-      const hasTier = Boolean(acctInfo.tierShort);
-      patchAttr(accountTierEl, 'hidden', !hasTier);
-      if (hasTier) patchText(accountTierEl, acctInfo.tierShort);
-      patchClasses(accountScopeBtn, { 'is-active': accountFilterEnabled });
-      patchAttr(accountScopeBtn, 'aria-pressed', accountFilterEnabled ? 'true' : 'false');
-      patchAttr(
-        accountScopeBtn,
-        'title',
-        accountFilterEnabled ? t('cons.acctPillActiveTip') : t('cons.acctPillInactiveTip')
-      );
-    }
-
-    function renderQuotaColumn(col, est) {
-      if (!est || !est.available) {
-        patchText(col.resetEl, '');
-        patchText(col.totalEl, '--');
-        patchText(col.pctEl, '--');
-        patchClasses(col.pctEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
-        col.barFillEl.style.width = '0%';
-        patchClasses(col.barFillEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
-        patchText(col.footEl, t('cons.acctNoData'));
-        patchAttr(col.el, 'title', null);
-        return;
-      }
-
-      const usedPct = Math.max(0, Math.min(100, Number(est.usedPct || 0)));
-      const tone = resolveQuotaToneClass(usedPct);
-
-      patchText(
-        col.resetEl,
-        est.msUntilReset > 0
-          ? t('cons.acctResetIn', { time: formatDurationShortMs(est.msUntilReset) })
-          : ''
-      );
-
-      patchText(
-        col.totalEl,
-        est.estTotalUsd !== null && est.estTotalUsd !== undefined
-          ? formatUsd(est.estTotalUsd)
-          : t('cons.acctEstPending')
-      );
-
-      patchText(col.pctEl, `${usedPct.toFixed(1)}%`);
-      patchClasses(col.pctEl, {
-        'is-ok': tone === 'is-ok',
-        'is-warn': tone === 'is-warn',
-        'is-danger': tone === 'is-danger',
-      });
-      col.barFillEl.style.width = `${usedPct}%`;
-      patchClasses(col.barFillEl, {
-        'is-ok': tone === 'is-ok',
-        'is-warn': tone === 'is-warn',
-        'is-danger': tone === 'is-danger',
-      });
-
-      patchText(
-        col.footEl,
-        est.cycleCalls > 0
-          ? t('cons.acctCycleUsed', { used: formatUsd(est.cycleUsedUsd || 0) })
-          : t('cons.acctCycleIdle')
-      );
-
-      const tip =
-        est.estimateSource === 'delta'
-          ? t('cons.acctSrcDelta', {
-              usd: formatUsd(est.deltaUsd || 0),
-              pct: Number(est.deltaPct || 0).toFixed(1),
-            })
-          : est.estimateSource === 'window'
-            ? t('cons.acctSrcWindow', {
-                usd: formatUsd(est.cycleUsedUsd || 0),
-                pct: usedPct.toFixed(1),
-              })
-            : null;
-      patchAttr(col.el, 'title', tip);
-    }
-
-    function renderAccountQuotaPanel() {
-      const gq = accountScopeData?.geminiQuota;
-      const showCard = Boolean(
-        accountFilterEnabled && accountScopeData?.available && (gq?.fiveHour || gq?.weekly)
-      );
-      patchAttr(accountQuotaPanel, 'hidden', !showCard);
-      if (!showCard) return;
-
-      const tierText = accountScopeData.account?.tierName || accountScopeData.account?.tierShort || '';
-      patchAttr(acctQuotaTierBadgeEl, 'hidden', !tierText);
-      if (tierText) patchText(acctQuotaTierBadgeEl, tierText);
-
-      renderQuotaColumn(quota5hCol, gq?.fiveHour || null);
-      renderQuotaColumn(quotaWeekCol, gq?.weekly || null);
-    }
-
-    async function loadAccountScopeSummary({ force = false, refreshUserStatus = true } = {}) {
-      const st = telemetryStore.getState();
-      const range = st.selectedTimeRange || 'today';
-      const startMs = range === 'custom' ? Number(st.customStartMs || 0) : 0;
-      const endMs = range === 'custom' ? Number(st.customEndMs || 0) : 0;
-      const rev = Number(st.telemetry?.consumption?.revision || 0);
-      const fetchKey = `${range}:${startMs}:${endMs}:${rev}`;
-      const nowMs = Date.now();
-      if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 4000) {
-        return;
-      }
-      lastAccountFetchKey = fetchKey;
-      lastAccountFetchAtMs = nowMs;
-      const seq = ++accountScopeReqSeq;
-      try {
-        const res = await fetchAccountScopeSummaryClient({
-          range,
-          startMs,
-          endMs,
-          activeCascadeId: st.telemetry?.activeConversation?.cascadeId || '',
-          refreshUserStatus,
-        });
-        if (seq !== accountScopeReqSeq) return;
-        if (res && res.ok) {
-          accountScopeData = res;
-          syncAccountScopePill();
-          lastRenderedTuple = null;
-          if (getVisibleMonitorView() === 'consumption' && latestSlice) {
-            renderConsumptionData(latestSlice);
-          }
-        }
-      } catch {
-        // Silently degrade to all-local stats when endpoint is unavailable (e.g. unit tests)
-      }
-    }
 
     function drillDownToTimeRange(startMs, endMsExclusive) {
       const minMs = floorToStartOfMinuteMs(startMs);
@@ -855,7 +633,7 @@ export const ConsumptionView = defineComponent({
       },
       [
         overviewPanel,
-        accountQuotaPanel,
+        accountQuota.panelEl,
         trendPanel,
         modelsPanel,
       ]
@@ -898,24 +676,9 @@ export const ConsumptionView = defineComponent({
         patchText(pendingEl, t('multi.loading'));
         return;
       }
-      syncAccountScopePill();
-      renderAccountQuotaPanel();
-
-      const useAccountFiltered = Boolean(
-        accountFilterEnabled &&
-          accountScopeData?.available &&
-          accountScopeData?.consumption &&
-          matchesConsumptionRange(
-            accountScopeData.consumption.selectedRange,
-            slice.range,
-            slice.customStartMs,
-            slice.customEndMs
-          )
-      );
-      const cons = useAccountFiltered ? accountScopeData.consumption : slice.consumption || {};
-      const effectiveModels = useAccountFiltered
-        ? accountScopeData.modelBreakdown || []
-        : slice.modelBreakdown;
+      accountQuota.syncUi();
+      const { useAccountFiltered, cons, effectiveModels, stateTuple } =
+        accountQuota.resolveEffectiveSlice(slice);
       const rangeInfo = cons.selectedRange || {};
 
       // 始终在 0ms 同步顶部时间段滑块及自定义日期条显隐，给予即刻交互反馈
@@ -960,8 +723,7 @@ export const ConsumptionView = defineComponent({
         effectiveModels,
         modelSortKey,
         modelSortDir,
-        accountFilterEnabled,
-        accountScopeData,
+        ...stateTuple,
       ];
       if (isSameRenderTuple(lastRenderedTuple, renderTuple)) return;
       drawConsumptionData(
@@ -1126,7 +888,7 @@ export const ConsumptionView = defineComponent({
         isDirty = false;
         renderConsumptionData(slice);
         if (!slice.compact) {
-          void loadAccountScopeSummary({ force: false });
+          void accountQuota.load({ force: false });
         }
         if (!prefetchedOnCurrentVisit && Number(slice?.consumption?.revision || 0) > 0) {
           prefetchedOnCurrentVisit = true;
@@ -1148,7 +910,7 @@ export const ConsumptionView = defineComponent({
             renderConsumptionData(latestSlice);
           }
         }
-        void loadAccountScopeSummary({ force: true });
+        void accountQuota.load({ force: true });
         if (!prefetchedOnCurrentVisit && Number(latestSlice?.consumption?.revision || 0) > 0) {
           prefetchedOnCurrentVisit = true;
           void prefetchConsumptionPresets();
@@ -1157,7 +919,7 @@ export const ConsumptionView = defineComponent({
     );
 
     if (getVisibleMonitorView() === 'consumption') {
-      void loadAccountScopeSummary({ force: true });
+      void accountQuota.load({ force: true });
     }
 
     function syncStaticLocaleLabels() {
@@ -1174,11 +936,7 @@ export const ConsumptionView = defineComponent({
       patchText(estCostLabel, t('cons.estCost'));
       patchText(cacheHitRateLabel, t('cons.cacheHitRate'));
       patchText(avgSpeedLabel, t('cons.avgOutputSpeed'));
-      patchText(acctQuotaTitleEl, t('cons.acctQuotaTitle'));
-      patchText(quota5hCol.labelEl, t('cons.acct5hTitle'));
-      patchText(quotaWeekCol.labelEl, t('cons.acctWeekTitle'));
-      syncAccountScopePill();
-      renderAccountQuotaPanel();
+      accountQuota.refreshLocale();
       consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));
       consExportMenu.refs.updateItemLabels({
         xlsx: { label: t('cons.exportXlsx'), title: t('cons.exportXlsxTip') },

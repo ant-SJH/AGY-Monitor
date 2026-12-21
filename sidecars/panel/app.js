@@ -1074,9 +1074,168 @@ subscribe,
 return { createReactiveStore };
 })();
 
+// --- src/i18n/fork-zh-CN.js ---
+const { FORK_I18N_MESSAGES_ZH_CN } = (() => {
+const FORK_I18N_MESSAGES_ZH_CN = Object.freeze({
+'cons.acctPillActiveTip': '当前仅统计该登录账号用量，点击移除筛选查看本机全部用量',
+'cons.acctPillInactiveTip': '当前显示本机全部用量，点击切换为仅统计当前登录账号',
+'cons.acctQuotaTitle': 'Gemini 额度预估',
+'cons.acct5hTitle': '5H 窗口',
+'cons.acctWeekTitle': '周额度',
+'cons.acctResetIn': '{time} 后重置',
+'cons.acctEstPending': '待推算',
+'cons.acctCycleUsed': '已用 {used}',
+'cons.acctCycleIdle': '已用 $0.00',
+'cons.acctSrcDelta': '按本周期实时斜率 Δ{usd} / Δ{pct}% 推算',
+'cons.acctSrcWindow': '按本周期已用 {usd} / 已用 {pct}% 推算',
+'cons.acctNoData': '暂未获取到本周期额度',
+'nav.team': '车队',
+'team.title': '车队用量',
+'team.syncNow': '立即上传并刷新',
+'team.range.aria': '车队统计周期',
+'team.range.today': '今日',
+'team.range.7d': '7天',
+'team.range.month': '本月',
+'team.range.cycle': '周期',
+'team.range.all': '全部',
+'team.kpi.totalCost': '车队加权费用',
+'team.kpi.totalTokens': '车队总 Token',
+'team.kpi.myShare': '我的占比',
+'team.membersTitle': '成员消耗占比（点击展开模型）',
+'team.multipliersTitle': '当前生效动态倍率',
+'team.status.unbound': '未绑定',
+'team.status.error': '同步异常',
+'team.status.emailMismatch': '邮箱不匹配',
+'team.status.paused': '已暂停',
+'team.status.syncedTitle': '自动每 5 分钟同步一次绑定邮箱用量',
+'team.sync.never': '待首次同步',
+'team.sync.justNow': '刚刚同步',
+'team.sync.minAgo': '{n} 分钟前',
+'team.sync.hrAgo': '{n} 小时前',
+'team.sync.dayAgo': '{n} 天前',
+'team.toast.synced': '同步完成，本次上传 {n} 条新记录',
+'team.err.syncFailed': '同步失败，请稍后重试',
+'team.err.loadFailed': '加载车队统计失败',
+'team.unboundHint': '尚未绑定车队邀请链接，请先前往偏好设置粘贴管理员发送的链接。',
+'team.goBindBtn': '前往绑定',
+'team.loading': '正在加载车队统计...',
+'team.empty': '当前周期暂无成员消耗记录',
+'team.callsCount': '{n} 次调用',
+'team.onlineMeta': '{online}/{total} 在线',
+'team.selfTag': '我',
+'team.online': '在线',
+'team.offline': '离线',
+'team.lastSeenAgo': '{time}活跃',
+'team.neverSeen': '未连接',
+'team.estSplit': '参考分摊',
+'team.noModelUsage': '本周期暂无模型调用明细',
+'settings.team.title': '车队云端统计',
+'settings.team.inviteLabel': '车队邀请链接',
+'settings.team.invitePlaceholder': '粘贴含 token 的完整邀请链接 (https://.../join?token=...)',
+'settings.team.bindBtn': '绑定车队',
+'settings.team.bindingBtn': '绑定中...',
+'settings.team.unbindBtn': '解绑',
+'settings.team.unbindConfirmBtn': '确认解绑？',
+'settings.team.syncNowBtn': '立即同步',
+'settings.team.backfillTodayBtn': '补传今日',
+'settings.team.syncingBtn': '同步中...',
+'settings.team.viewTeamBtn': '查看车队',
+'settings.team.autoUploadLabel': '自动每 5 分钟上报',
+'settings.team.unboundDesc': '粘贴管理员生成的专属邀请链接，绑定后将每 5 分钟自动上报绑定邮箱的用量（不上传任何对话正文或凭证）。',
+'settings.team.boundSummary': '{team} · {nickname} ({email})',
+'settings.team.matchedOk': '当前登录账号与绑定邮箱一致，自动上报中',
+'settings.team.mismatchHint': '当前登录账号与绑定邮箱不一致，已自动跳过上报',
+'settings.team.matchWaiting': '正在检测当前 Antigravity 登录账号...',
+'settings.team.syncMeta': '最近同步：{time} · 待传 {pending} 条 · 累计 {total} 条',
+'settings.team.bindOk': '已成功绑定车队：{team}',
+'settings.team.unbindOk': '已解绑车队',
+});
+return { FORK_I18N_MESSAGES_ZH_CN };
+})();
+
+// --- src/i18n/fork-en-US.js ---
+const { FORK_I18N_MESSAGES_EN_US } = (() => {
+const FORK_I18N_MESSAGES_EN_US = Object.freeze({
+'cons.acctPillActiveTip': 'Showing current signed-in account only. Click to view all local usage.',
+'cons.acctPillInactiveTip': 'Showing all local usage. Click to filter by current signed-in account.',
+'cons.acctQuotaTitle': 'Gemini Quota Estimate',
+'cons.acct5hTitle': '5H Window',
+'cons.acctWeekTitle': 'Weekly Limit',
+'cons.acctResetIn': 'Resets in {time}',
+'cons.acctEstPending': 'Estimating',
+'cons.acctCycleUsed': 'Used {used}',
+'cons.acctCycleIdle': 'Used $0.00',
+'cons.acctSrcDelta': 'Estimated from live slope Δ{usd} / Δ{pct}%',
+'cons.acctSrcWindow': 'Estimated from cycle spend {usd} / {pct}% used',
+'cons.acctNoData': 'Quota data unavailable',
+'nav.team': 'Team',
+'team.title': 'Team Usage',
+'team.syncNow': 'Sync & refresh now',
+'team.range.aria': 'Team stats range',
+'team.range.today': 'Today',
+'team.range.7d': '7d',
+'team.range.month': 'Month',
+'team.range.cycle': 'Cycle',
+'team.range.all': 'All',
+'team.kpi.totalCost': 'Weighted Cost',
+'team.kpi.totalTokens': 'Team Tokens',
+'team.kpi.myShare': 'My Share',
+'team.membersTitle': 'Member Share (click for models)',
+'team.multipliersTitle': 'Active Model Multipliers',
+'team.status.unbound': 'Unbound',
+'team.status.error': 'Sync Error',
+'team.status.emailMismatch': 'Email Mismatch',
+'team.status.paused': 'Paused',
+'team.status.syncedTitle': 'Auto-syncs bound email usage every 5 minutes',
+'team.sync.never': 'Pending sync',
+'team.sync.justNow': 'Just synced',
+'team.sync.minAgo': '{n}m ago',
+'team.sync.hrAgo': '{n}h ago',
+'team.sync.dayAgo': '{n}d ago',
+'team.toast.synced': 'Synced {n} new step(s)',
+'team.err.syncFailed': 'Sync failed, please try again',
+'team.err.loadFailed': 'Failed to load team stats',
+'team.unboundHint': 'Not bound to a team yet. Paste your invite link in Preferences to start.',
+'team.goBindBtn': 'Go to Bind',
+'team.loading': 'Loading team stats...',
+'team.empty': 'No member usage recorded in this period',
+'team.callsCount': '{n} calls',
+'team.onlineMeta': '{online}/{total} online',
+'team.selfTag': 'Me',
+'team.online': 'Online',
+'team.offline': 'Offline',
+'team.lastSeenAgo': 'Active {time}',
+'team.neverSeen': 'Never seen',
+'team.estSplit': 'Est. Split',
+'team.noModelUsage': 'No model usage in this period',
+'settings.team.title': 'Team Cloud Sync',
+'settings.team.inviteLabel': 'Team Invite Link',
+'settings.team.invitePlaceholder': 'Paste invite link with token (https://.../join?token=...)',
+'settings.team.bindBtn': 'Bind Team',
+'settings.team.bindingBtn': 'Binding...',
+'settings.team.unbindBtn': 'Unbind',
+'settings.team.unbindConfirmBtn': 'Confirm Unbind?',
+'settings.team.syncNowBtn': 'Sync Now',
+'settings.team.backfillTodayBtn': 'Backfill Today',
+'settings.team.syncingBtn': 'Syncing...',
+'settings.team.viewTeamBtn': 'View Team',
+'settings.team.autoUploadLabel': 'Auto-upload every 5 min',
+'settings.team.unboundDesc': 'Paste the invite link from your team admin. Only usage from your bound Google email is uploaded every 5 minutes (no prompts or credentials).',
+'settings.team.boundSummary': '{team} · {nickname} ({email})',
+'settings.team.matchedOk': 'Signed-in account matches bound email, auto-syncing',
+'settings.team.mismatchHint': 'Signed-in account differs from bound email, upload paused',
+'settings.team.matchWaiting': 'Detecting current Antigravity account...',
+'settings.team.syncMeta': 'Last sync: {time} · Pending {pending} · Total {total}',
+'settings.team.bindOk': 'Bound to team: {team}',
+'settings.team.unbindOk': 'Unbound from team',
+});
+return { FORK_I18N_MESSAGES_EN_US };
+})();
+
 // --- src/i18n/zh-CN.js ---
 const { I18N_MESSAGES_ZH_CN } = (() => {
 const I18N_MESSAGES_ZH_CN = Object.freeze({
+...FORK_I18N_MESSAGES_ZH_CN,
 'nav.ariaLabel': '监控视图导航',
 'nav.overview': '实时监控',
 'nav.consumption': '用量统计',
@@ -1293,18 +1452,6 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'cons.exportMd': '复制 Markdown 报告',
 'cons.exportMdTip': '复制当前统计区间 Markdown 汇总报告',
 'cons.exportMdDone': '已复制用量 Markdown 报告',
-'cons.acctPillActiveTip': '当前仅统计该登录账号用量，点击移除筛选查看本机全部用量',
-'cons.acctPillInactiveTip': '当前显示本机全部用量，点击切换为仅统计当前登录账号',
-'cons.acctQuotaTitle': 'Gemini 额度预估',
-'cons.acct5hTitle': '5H 窗口',
-'cons.acctWeekTitle': '周额度',
-'cons.acctResetIn': '{time} 后重置',
-'cons.acctEstPending': '待推算',
-'cons.acctCycleUsed': '已用 {used}',
-'cons.acctCycleIdle': '已用 $0.00',
-'cons.acctSrcDelta': '按本周期实时斜率 Δ{usd} / Δ{pct}% 推算',
-'cons.acctSrcWindow': '按本周期已用 {usd} / 已用 {pct}% 推算',
-'cons.acctNoData': '暂未获取到本周期额度',
 'steps.detailTitle': '明细',
 'steps.modeDots': '点阵',
 'steps.modeCurve': '曲线',
@@ -1543,66 +1690,6 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'ui.dt.nextMonth': '下个月',
 'ui.dt.hourMinute': '时 / 分',
 'ui.seg.defaultAria': '分段切换器',
-'nav.team': '车队',
-'team.title': '车队用量',
-'team.syncNow': '立即上传并刷新',
-'team.range.aria': '车队统计周期',
-'team.range.today': '今日',
-'team.range.7d': '7天',
-'team.range.month': '本月',
-'team.range.cycle': '周期',
-'team.range.all': '全部',
-'team.kpi.totalCost': '车队加权费用',
-'team.kpi.totalTokens': '车队总 Token',
-'team.kpi.myShare': '我的占比',
-'team.membersTitle': '成员消耗占比（点击展开模型）',
-'team.multipliersTitle': '当前生效动态倍率',
-'team.status.unbound': '未绑定',
-'team.status.error': '同步异常',
-'team.status.emailMismatch': '邮箱不匹配',
-'team.status.paused': '已暂停',
-'team.status.syncedTitle': '自动每 5 分钟同步一次绑定邮箱用量',
-'team.sync.never': '待首次同步',
-'team.sync.justNow': '刚刚同步',
-'team.sync.minAgo': '{n} 分钟前',
-'team.sync.hrAgo': '{n} 小时前',
-'team.sync.dayAgo': '{n} 天前',
-'team.toast.synced': '同步完成，本次上传 {n} 条新记录',
-'team.err.syncFailed': '同步失败，请稍后重试',
-'team.err.loadFailed': '加载车队统计失败',
-'team.unboundHint': '尚未绑定车队邀请链接，请先前往偏好设置粘贴管理员发送的链接。',
-'team.goBindBtn': '前往绑定',
-'team.loading': '正在加载车队统计...',
-'team.empty': '当前周期暂无成员消耗记录',
-'team.callsCount': '{n} 次调用',
-'team.onlineMeta': '{online}/{total} 在线',
-'team.selfTag': '我',
-'team.online': '在线',
-'team.offline': '离线',
-'team.lastSeenAgo': '{time}活跃',
-'team.neverSeen': '未连接',
-'team.estSplit': '参考分摊',
-'team.noModelUsage': '本周期暂无模型调用明细',
-'settings.team.title': '车队云端统计',
-'settings.team.inviteLabel': '车队邀请链接',
-'settings.team.invitePlaceholder': '粘贴含 token 的完整邀请链接 (https://.../join?token=...)',
-'settings.team.bindBtn': '绑定车队',
-'settings.team.bindingBtn': '绑定中...',
-'settings.team.unbindBtn': '解绑',
-'settings.team.unbindConfirmBtn': '确认解绑？',
-'settings.team.syncNowBtn': '立即同步',
-'settings.team.backfillTodayBtn': '补传今日',
-'settings.team.syncingBtn': '同步中...',
-'settings.team.viewTeamBtn': '查看车队',
-'settings.team.autoUploadLabel': '自动每 5 分钟上报',
-'settings.team.unboundDesc': '粘贴管理员生成的专属邀请链接，绑定后将每 5 分钟自动上报绑定邮箱的用量（不上传任何对话正文或凭证）。',
-'settings.team.boundSummary': '{team} · {nickname} ({email})',
-'settings.team.matchedOk': '当前登录账号与绑定邮箱一致，自动上报中',
-'settings.team.mismatchHint': '当前登录账号与绑定邮箱不一致，已自动跳过上报',
-'settings.team.matchWaiting': '正在检测当前 Antigravity 登录账号...',
-'settings.team.syncMeta': '最近同步：{time} · 待传 {pending} 条 · 累计 {total} 条',
-'settings.team.bindOk': '已成功绑定车队：{team}',
-'settings.team.unbindOk': '已解绑车队',
 });
 return { I18N_MESSAGES_ZH_CN };
 })();
@@ -1610,6 +1697,7 @@ return { I18N_MESSAGES_ZH_CN };
 // --- src/i18n/en-US.js ---
 const { I18N_MESSAGES_EN_US } = (() => {
 const I18N_MESSAGES_EN_US = Object.freeze({
+...FORK_I18N_MESSAGES_EN_US,
 'nav.ariaLabel': 'Monitor views',
 'nav.overview': 'Live',
 'nav.consumption': 'Usage',
@@ -1826,18 +1914,6 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'cons.exportMd': 'Copy Markdown Report',
 'cons.exportMdTip': 'Copy Markdown summary report for current range',
 'cons.exportMdDone': 'Usage Markdown report copied',
-'cons.acctPillActiveTip': 'Showing current signed-in account only. Click to view all local usage.',
-'cons.acctPillInactiveTip': 'Showing all local usage. Click to filter by current signed-in account.',
-'cons.acctQuotaTitle': 'Gemini Quota Estimate',
-'cons.acct5hTitle': '5H Window',
-'cons.acctWeekTitle': 'Weekly Limit',
-'cons.acctResetIn': 'Resets in {time}',
-'cons.acctEstPending': 'Estimating',
-'cons.acctCycleUsed': 'Used {used}',
-'cons.acctCycleIdle': 'Used $0.00',
-'cons.acctSrcDelta': 'Estimated from live slope Δ{usd} / Δ{pct}%',
-'cons.acctSrcWindow': 'Estimated from cycle spend {usd} / {pct}% used',
-'cons.acctNoData': 'Quota data unavailable',
 'steps.detailTitle': 'Details',
 'steps.modeDots': 'Dots',
 'steps.modeCurve': 'Curve',
@@ -2076,66 +2152,6 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'ui.dt.nextMonth': 'Next month',
 'ui.dt.hourMinute': 'Hr / Min',
 'ui.seg.defaultAria': 'Segmented switcher',
-'nav.team': 'Team',
-'team.title': 'Team Usage',
-'team.syncNow': 'Sync & refresh now',
-'team.range.aria': 'Team stats range',
-'team.range.today': 'Today',
-'team.range.7d': '7d',
-'team.range.month': 'Month',
-'team.range.cycle': 'Cycle',
-'team.range.all': 'All',
-'team.kpi.totalCost': 'Weighted Cost',
-'team.kpi.totalTokens': 'Team Tokens',
-'team.kpi.myShare': 'My Share',
-'team.membersTitle': 'Member Share (click for models)',
-'team.multipliersTitle': 'Active Model Multipliers',
-'team.status.unbound': 'Unbound',
-'team.status.error': 'Sync Error',
-'team.status.emailMismatch': 'Email Mismatch',
-'team.status.paused': 'Paused',
-'team.status.syncedTitle': 'Auto-syncs bound email usage every 5 minutes',
-'team.sync.never': 'Pending sync',
-'team.sync.justNow': 'Just synced',
-'team.sync.minAgo': '{n}m ago',
-'team.sync.hrAgo': '{n}h ago',
-'team.sync.dayAgo': '{n}d ago',
-'team.toast.synced': 'Synced {n} new step(s)',
-'team.err.syncFailed': 'Sync failed, please try again',
-'team.err.loadFailed': 'Failed to load team stats',
-'team.unboundHint': 'Not bound to a team yet. Paste your invite link in Preferences to start.',
-'team.goBindBtn': 'Go to Bind',
-'team.loading': 'Loading team stats...',
-'team.empty': 'No member usage recorded in this period',
-'team.callsCount': '{n} calls',
-'team.onlineMeta': '{online}/{total} online',
-'team.selfTag': 'Me',
-'team.online': 'Online',
-'team.offline': 'Offline',
-'team.lastSeenAgo': 'Active {time}',
-'team.neverSeen': 'Never seen',
-'team.estSplit': 'Est. Split',
-'team.noModelUsage': 'No model usage in this period',
-'settings.team.title': 'Team Cloud Sync',
-'settings.team.inviteLabel': 'Team Invite Link',
-'settings.team.invitePlaceholder': 'Paste invite link with token (https://.../join?token=...)',
-'settings.team.bindBtn': 'Bind Team',
-'settings.team.bindingBtn': 'Binding...',
-'settings.team.unbindBtn': 'Unbind',
-'settings.team.unbindConfirmBtn': 'Confirm Unbind?',
-'settings.team.syncNowBtn': 'Sync Now',
-'settings.team.backfillTodayBtn': 'Backfill Today',
-'settings.team.syncingBtn': 'Syncing...',
-'settings.team.viewTeamBtn': 'View Team',
-'settings.team.autoUploadLabel': 'Auto-upload every 5 min',
-'settings.team.unboundDesc': 'Paste the invite link from your team admin. Only usage from your bound Google email is uploaded every 5 minutes (no prompts or credentials).',
-'settings.team.boundSummary': '{team} · {nickname} ({email})',
-'settings.team.matchedOk': 'Signed-in account matches bound email, auto-syncing',
-'settings.team.mismatchHint': 'Signed-in account differs from bound email, upload paused',
-'settings.team.matchWaiting': 'Detecting current Antigravity account...',
-'settings.team.syncMeta': 'Last sync: {time} · Pending {pending} · Total {total}',
-'settings.team.bindOk': 'Bound to team: {team}',
-'settings.team.unbindOk': 'Unbound from team',
 });
 return { I18N_MESSAGES_EN_US };
 })();
@@ -6866,7 +6882,7 @@ return { revealExportedFile, exportBinaryFileWithFeedback, copyTextWithFeedback 
 })();
 
 // --- src/store/telemetryStore.js ---
-const { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient, startAsyncTelemetryLoop, wakeTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform } = (() => {
+const { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, startAsyncTelemetryLoop, wakeTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform } = (() => {
 const CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function extractHostRouteCascadeId() {
@@ -8698,63 +8714,6 @@ return res;
 await fetchTelemetry({ force: true });
 return res;
 }
-async function bindCloudTeam(inviteLink) {
-const res = await callSidecarApi('/api/cloud-team/bind', {
-method: 'POST',
-body: { inviteLink },
-});
-await fetchTelemetry({ force: true });
-return res;
-}
-async function unbindCloudTeamClient() {
-const res = await callSidecarApi('/api/cloud-team/unbind', {
-method: 'POST',
-body: {},
-});
-await fetchTelemetry({ force: true });
-return res;
-}
-async function setCloudTeamEnabledClient(enabled) {
-const res = await callSidecarApi('/api/cloud-team/options', {
-method: 'POST',
-body: { enabled: Boolean(enabled) },
-});
-await fetchTelemetry({ force: true });
-return res;
-}
-async function syncCloudTeamNowClient({ backfillToday = false } = {}) {
-const res = await callSidecarApi('/api/cloud-team/sync', {
-method: 'POST',
-body: { backfillToday: Boolean(backfillToday) },
-});
-await fetchTelemetry({ force: false });
-return res;
-}
-async function fetchCloudTeamStatsClient({ range = 'month', force = false } = {}) {
-const tzOffsetMin = -new Date().getTimezoneOffset();
-return callSidecarApi('/api/cloud-team/stats', {
-method: 'POST',
-body: { range, tzOffsetMin, force: Boolean(force) },
-});
-}
-async function fetchAccountScopeSummaryClient({
-range = 'today',
-startMs = 0,
-endMs = 0,
-activeCascadeId = '',
-refreshUserStatus = true,
-} = {}) {
-return callSidecarApi('/api/account-scope/summary', {
-method: 'POST',
-body: {
-range,
-startMs: Number(startMs || 0) || 0,
-endMs: Number(endMs || 0) || 0,
-activeCascadeId: String(activeCascadeId || ''),
-refreshUserStatus: refreshUserStatus !== false,
-},
-});
-}
 function startAsyncTelemetryLoop(intervalMs = 2000, { useCapsule, initialDelay = 0 } = {}) {
 stopAsyncTelemetryLoop();
 loopActive = true;
@@ -8974,7 +8933,69 @@ return /\b(?:mac|darwin)\b|macintosh|mac\s*os/i.test(ua);
 }
 return false;
 }
-return { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient, startAsyncTelemetryLoop, wakeTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
+return { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, clearConsumptionRangeCache, clearConversationViewCache, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerPluginUpdate, startAsyncTelemetryLoop, wakeTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
+})();
+
+// --- src/store/forkTelemetryActions.js ---
+const { bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient } = (() => {
+async function bindCloudTeam(inviteLink) {
+const res = await callSidecarApi('/api/cloud-team/bind', {
+method: 'POST',
+body: { inviteLink },
+});
+await fetchTelemetry({ force: true });
+return res;
+}
+async function unbindCloudTeamClient() {
+const res = await callSidecarApi('/api/cloud-team/unbind', {
+method: 'POST',
+body: {},
+});
+await fetchTelemetry({ force: true });
+return res;
+}
+async function setCloudTeamEnabledClient(enabled) {
+const res = await callSidecarApi('/api/cloud-team/options', {
+method: 'POST',
+body: { enabled: Boolean(enabled) },
+});
+await fetchTelemetry({ force: true });
+return res;
+}
+async function syncCloudTeamNowClient({ backfillToday = false } = {}) {
+const res = await callSidecarApi('/api/cloud-team/sync', {
+method: 'POST',
+body: { backfillToday: Boolean(backfillToday) },
+});
+await fetchTelemetry({ force: false });
+return res;
+}
+async function fetchCloudTeamStatsClient({ range = 'month', force = false } = {}) {
+const tzOffsetMin = -new Date().getTimezoneOffset();
+return callSidecarApi('/api/cloud-team/stats', {
+method: 'POST',
+body: { range, tzOffsetMin, force: Boolean(force) },
+});
+}
+async function fetchAccountScopeSummaryClient({
+range = 'today',
+startMs = 0,
+endMs = 0,
+activeCascadeId = '',
+refreshUserStatus = true,
+} = {}) {
+return callSidecarApi('/api/account-scope/summary', {
+method: 'POST',
+body: {
+range,
+startMs: Number(startMs || 0) || 0,
+endMs: Number(endMs || 0) || 0,
+activeCascadeId: String(activeCascadeId || ''),
+refreshUserStatus: refreshUserStatus !== false,
+},
+});
+}
+return { bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient };
 })();
 
 // --- src/components/ui/TopLongPillNav.js ---
@@ -21267,6 +21288,273 @@ refs: { viewScrollbar, widgetHost, stepsView },
 return { LiveOverviewView };
 })();
 
+// --- src/views/AccountQuotaSection.js ---
+const { createAccountQuotaSection } = (() => {
+function formatDurationShortMs(ms) {
+const totalMin = Math.max(0, Math.ceil(Number(ms || 0) / 60_000));
+if (totalMin < 60) return `${totalMin}m`;
+const totalHours = Math.floor(totalMin / 60);
+const remMin = totalMin % 60;
+if (totalHours < 24) return remMin > 0 ? `${totalHours}h ${remMin}m` : `${totalHours}h`;
+const days = Math.floor(totalHours / 24);
+const remHours = totalHours % 24;
+return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+function resolveQuotaToneClass(usedPct) {
+const n = Number(usedPct || 0);
+if (n >= 85) return 'is-danger';
+if (n >= 60) return 'is-warn';
+return 'is-ok';
+}
+function createQuotaColumn(labelKey) {
+const labelEl = h('span', { className: 'cons-quota-label', text: t(labelKey) });
+const resetEl = h('span', { className: 'cons-quota-reset text-mono', text: '' });
+const totalEl = h('strong', { className: 'cons-quota-total text-mono', text: t('cons.acctEstPending') });
+const pctEl = h('span', { className: 'cons-acct-pct-text is-ok text-mono', text: '0%' });
+const barFillEl = h('div', { className: 'cons-acct-bar-fill is-ok', style: 'width:0%;' });
+const footEl = h('div', { className: 'cons-quota-foot text-mono', text: '' });
+const el = h('div', { className: 'cons-quota-col' }, [
+h('div', { className: 'cons-quota-row-top' }, [labelEl, resetEl]),
+h('div', { className: 'cons-quota-row-hero' }, [totalEl]),
+h('div', { className: 'cons-quota-bar-row' }, [
+h('div', { className: 'cons-acct-bar' }, [barFillEl]),
+pctEl,
+]),
+footEl,
+]);
+return { el, labelEl, resetEl, totalEl, pctEl, barFillEl, footEl };
+}
+function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () => {} } = {}) {
+let accountFilterEnabled = true;
+let accountScopeData = null;
+let accountScopeReqSeq = 0;
+let lastAccountFetchKey = '';
+let lastAccountFetchAtMs = 0;
+const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
+const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
+const accountTierEl = h('span', { className: 'cons-account-tier', hidden: true, text: '' });
+const accountCloseIcon = h('span', { className: 'cons-account-x', 'aria-hidden': 'true' }, [
+createSvgIcon('close', { size: 10 }),
+]);
+const pillEl = h(
+'button',
+{
+type: 'button',
+className: 'cons-account-pill is-active',
+hidden: true,
+'aria-pressed': 'true',
+onClick: () => {
+accountFilterEnabled = !accountFilterEnabled;
+syncAccountScopePill();
+if (accountFilterEnabled) {
+void load({ force: false });
+}
+onStateChanged();
+},
+},
+[accountDotEl, accountEmailEl, accountTierEl, accountCloseIcon]
+);
+const acctQuotaTitleEl = h('span', { text: t('cons.acctQuotaTitle') });
+const acctQuotaTierBadgeEl = h('span', { className: 'cons-quota-tier-badge', hidden: true, text: '' });
+const quota5hCol = createQuotaColumn('cons.acct5hTitle');
+const quotaWeekCol = createQuotaColumn('cons.acctWeekTitle');
+const panelEl = h('section', { className: 'panel cons-acct-quota-panel', hidden: true }, [
+h('div', { className: 'panel-header cons-quota-head' }, [
+h('span', { className: 'panel-title cons-quota-head-title' }, [
+createSvgIcon('clock', { size: 13 }),
+acctQuotaTitleEl,
+]),
+acctQuotaTierBadgeEl,
+]),
+h('div', { className: 'cons-quota-matrix' }, [quota5hCol.el, quotaWeekCol.el]),
+]);
+function syncAccountScopePill() {
+const acctInfo = accountScopeData?.account;
+const displayLabel = acctInfo?.accountLabel || acctInfo?.emailMasked || '';
+const avail = Boolean(accountScopeData?.available && displayLabel);
+patchAttr(pillEl, 'hidden', !avail);
+if (dateSpanBadge) {
+patchAttr(dateSpanBadge, 'hidden', avail);
+}
+if (!avail) return;
+patchText(accountEmailEl, displayLabel);
+const hasTier = Boolean(acctInfo.tierShort);
+patchAttr(accountTierEl, 'hidden', !hasTier);
+if (hasTier) patchText(accountTierEl, acctInfo.tierShort);
+patchClasses(pillEl, { 'is-active': accountFilterEnabled });
+patchAttr(pillEl, 'aria-pressed', accountFilterEnabled ? 'true' : 'false');
+patchAttr(
+pillEl,
+'title',
+accountFilterEnabled ? t('cons.acctPillActiveTip') : t('cons.acctPillInactiveTip')
+);
+}
+function renderQuotaColumn(col, est) {
+if (!est || !est.available) {
+patchText(col.resetEl, '');
+patchText(col.totalEl, '--');
+patchText(col.pctEl, '--');
+patchClasses(col.pctEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
+col.barFillEl.style.width = '0%';
+patchClasses(col.barFillEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
+patchText(col.footEl, t('cons.acctNoData'));
+patchAttr(col.el, 'title', null);
+return;
+}
+const usedPct = Math.max(0, Math.min(100, Number(est.usedPct || 0)));
+const tone = resolveQuotaToneClass(usedPct);
+patchText(
+col.resetEl,
+est.msUntilReset > 0
+? t('cons.acctResetIn', { time: formatDurationShortMs(est.msUntilReset) })
+: ''
+);
+patchText(
+col.totalEl,
+est.estTotalUsd !== null && est.estTotalUsd !== undefined
+? formatUsd(est.estTotalUsd)
+: t('cons.acctEstPending')
+);
+patchText(col.pctEl, `${usedPct.toFixed(1)}%`);
+patchClasses(col.pctEl, {
+'is-ok': tone === 'is-ok',
+'is-warn': tone === 'is-warn',
+'is-danger': tone === 'is-danger',
+});
+col.barFillEl.style.width = `${usedPct}%`;
+patchClasses(col.barFillEl, {
+'is-ok': tone === 'is-ok',
+'is-warn': tone === 'is-warn',
+'is-danger': tone === 'is-danger',
+});
+patchText(
+col.footEl,
+est.cycleCalls > 0
+? t('cons.acctCycleUsed', { used: formatUsd(est.cycleUsedUsd || 0) })
+: t('cons.acctCycleIdle')
+);
+const tip =
+est.estimateSource === 'delta'
+? t('cons.acctSrcDelta', {
+usd: formatUsd(est.deltaUsd || 0),
+pct: Number(est.deltaPct || 0).toFixed(1),
+})
+: est.estimateSource === 'window'
+? t('cons.acctSrcWindow', {
+usd: formatUsd(est.cycleUsedUsd || 0),
+pct: usedPct.toFixed(1),
+})
+: null;
+patchAttr(col.el, 'title', tip);
+}
+function renderAccountQuotaPanel() {
+const gq = accountScopeData?.geminiQuota;
+const showCard = Boolean(
+accountFilterEnabled && accountScopeData?.available && (gq?.fiveHour || gq?.weekly)
+);
+patchAttr(panelEl, 'hidden', !showCard);
+if (!showCard) return;
+const tierText = accountScopeData.account?.tierName || accountScopeData.account?.tierShort || '';
+patchAttr(acctQuotaTierBadgeEl, 'hidden', !tierText);
+if (tierText) patchText(acctQuotaTierBadgeEl, tierText);
+renderQuotaColumn(quota5hCol, gq?.fiveHour || null);
+renderQuotaColumn(quotaWeekCol, gq?.weekly || null);
+}
+function syncUi() {
+syncAccountScopePill();
+renderAccountQuotaPanel();
+}
+function refreshLocale() {
+patchText(acctQuotaTitleEl, t('cons.acctQuotaTitle'));
+patchText(quota5hCol.labelEl, t('cons.acct5hTitle'));
+patchText(quotaWeekCol.labelEl, t('cons.acctWeekTitle'));
+syncUi();
+}
+async function load({ force = false, refreshUserStatus = true } = {}) {
+const st = telemetryStore.getState();
+const range = st.selectedTimeRange || 'today';
+const startMs = range === 'custom' ? Number(st.customStartMs || 0) : 0;
+const endMs = range === 'custom' ? Number(st.customEndMs || 0) : 0;
+const rev = Number(st.telemetry?.consumption?.revision || 0);
+const fetchKey = `${range}:${startMs}:${endMs}:${rev}`;
+const nowMs = Date.now();
+if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 4000) {
+return;
+}
+lastAccountFetchKey = fetchKey;
+lastAccountFetchAtMs = nowMs;
+const seq = ++accountScopeReqSeq;
+try {
+const res = await fetchAccountScopeSummaryClient({
+range,
+startMs,
+endMs,
+activeCascadeId: st.telemetry?.activeConversation?.cascadeId || '',
+refreshUserStatus,
+});
+if (seq !== accountScopeReqSeq) return;
+if (res && res.ok) {
+accountScopeData = res;
+syncAccountScopePill();
+onStateChanged();
+}
+} catch {
+}
+}
+function resolveExportTelemetry(telemetry, selectedTimeRange, customStartMs, customEndMs) {
+if (
+accountFilterEnabled &&
+accountScopeData?.available &&
+accountScopeData.consumption &&
+matchesConsumptionRange(
+accountScopeData.consumption.selectedRange,
+selectedTimeRange,
+customStartMs,
+customEndMs
+)
+) {
+return {
+...telemetry,
+consumption: accountScopeData.consumption,
+modelBreakdown: accountScopeData.modelBreakdown || [],
+};
+}
+return null;
+}
+function resolveEffectiveSlice(slice) {
+const useAccountFiltered = Boolean(
+accountFilterEnabled &&
+accountScopeData?.available &&
+accountScopeData?.consumption &&
+matchesConsumptionRange(
+accountScopeData.consumption.selectedRange,
+slice.range,
+slice.customStartMs,
+slice.customEndMs
+)
+);
+return {
+useAccountFiltered,
+cons: useAccountFiltered ? accountScopeData.consumption : slice.consumption || {},
+effectiveModels: useAccountFiltered
+? accountScopeData.modelBreakdown || []
+: slice.modelBreakdown,
+stateTuple: [accountFilterEnabled, accountScopeData],
+};
+}
+return {
+pillEl,
+panelEl,
+syncUi,
+refreshLocale,
+load,
+resolveExportTelemetry,
+resolveEffectiveSlice,
+};
+}
+return { createAccountQuotaSection };
+})();
+
 // --- src/views/ConsumptionView.js ---
 const { sortConsumptionModels, ConsumptionView } = (() => {
 function getConsumptionTimeRangeOptions() {
@@ -21301,22 +21589,6 @@ if (!(n > 0)) return 0;
 const d = new Date(n);
 d.setSeconds(59, 999);
 return d.getTime();
-}
-function formatDurationShortMs(ms) {
-const totalMin = Math.max(0, Math.ceil(Number(ms || 0) / 60_000));
-if (totalMin < 60) return `${totalMin}m`;
-const totalHours = Math.floor(totalMin / 60);
-const remMin = totalMin % 60;
-if (totalHours < 24) return remMin > 0 ? `${totalHours}h ${remMin}m` : `${totalHours}h`;
-const days = Math.floor(totalHours / 24);
-const remHours = totalHours % 24;
-return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
-}
-function resolveQuotaToneClass(usedPct) {
-const n = Number(usedPct || 0);
-if (n >= 85) return 'is-danger';
-if (n >= 60) return 'is-warn';
-return 'is-ok';
 }
 const CONSUMPTION_MODEL_COLUMNS = Object.freeze([
 { key: 'model', i18nKey: 'cons.colModel', className: 'col-model', defaultSortDir: 'asc' },
@@ -21482,37 +21754,16 @@ endPicker.el,
 applyCustomBtn,
 ]
 );
-let accountFilterEnabled = true;
-let accountScopeData = null;
-let accountScopeReqSeq = 0;
-let lastAccountFetchKey = '';
-let lastAccountFetchAtMs = 0;
 const dateSpanBadge = h('span', { className: 'cons-badge text-mono', text: '-- ~ --' });
-const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
-const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
-const accountTierEl = h('span', { className: 'cons-account-tier', hidden: true, text: '' });
-const accountCloseIcon = h('span', { className: 'cons-account-x', 'aria-hidden': 'true' }, [
-createSvgIcon('close', { size: 10 }),
-]);
-const accountScopeBtn = h(
-'button',
-{
-type: 'button',
-className: 'cons-account-pill is-active',
-hidden: true,
-'aria-pressed': 'true',
-onClick: () => {
-accountFilterEnabled = !accountFilterEnabled;
-syncAccountScopePill();
-if (accountFilterEnabled && latestSlice) {
-void loadAccountScopeSummary({ force: false });
-}
+const accountQuota = createAccountQuotaSection({
+dateSpanBadge,
+onStateChanged: () => {
 lastRenderedTuple = null;
-if (latestSlice) renderConsumptionData(latestSlice);
+if (getVisibleMonitorView() === 'consumption' && latestSlice) {
+renderConsumptionData(latestSlice);
+}
 },
-},
-[accountDotEl, accountEmailEl, accountTierEl, accountCloseIcon]
-);
+});
 const heroTotalTokens = h('strong', { className: 'cons-hero-num text-mono', text: '0' });
 const heroSplitInputLabel = h('span', { text: t('cons.footInput') });
 const heroSplitInputVal = h('span', { text: '0' });
@@ -21540,23 +21791,13 @@ const heroAvgSpeedEl = h('strong', { className: 'cons-hero-speed text-mono', tex
 const overviewSegBar = createFourSegmentBar();
 function getExportTelemetry() {
 const { telemetry, selectedTimeRange, customStartMs, customEndMs } = telemetryStore.getState();
-if (
-accountFilterEnabled &&
-accountScopeData?.available &&
-accountScopeData.consumption &&
-matchesConsumptionRange(
-accountScopeData.consumption.selectedRange,
+const filtered = accountQuota.resolveExportTelemetry(
+telemetry,
 selectedTimeRange,
 customStartMs,
 customEndMs
-)
-) {
-return {
-...telemetry,
-consumption: accountScopeData.consumption,
-modelBreakdown: accountScopeData.modelBreakdown || [],
-};
-}
+);
+if (filtered) return filtered;
 return matchesConsumptionRange(
 telemetry?.consumption?.selectedRange, selectedTimeRange, customStartMs, customEndMs
 ) ? telemetry : null;
@@ -21630,7 +21871,7 @@ const overviewPanel = h('section', { className: 'panel' }, [
 h('div', { className: 'panel-header cons-overview-head' }, [
 h('span', { className: 'panel-title cons-overview-title' }, [
 dateSpanBadge,
-accountScopeBtn,
+accountQuota.pillEl,
 ]),
 h('div', { className: 'cons-overview-controls' }, [
 timeFilterSwitch.el,
@@ -21642,162 +21883,6 @@ unifiedMatrixEl,
 overviewSegBar.el,
 heroTokenSplitSub,
 ]);
-const acctQuotaTitleEl = h('span', { text: t('cons.acctQuotaTitle') });
-const acctQuotaTierBadgeEl = h('span', { className: 'cons-quota-tier-badge', hidden: true, text: '' });
-function createQuotaColumn(labelKey) {
-const labelEl = h('span', { className: 'cons-quota-label', text: t(labelKey) });
-const resetEl = h('span', { className: 'cons-quota-reset text-mono', text: '' });
-const totalEl = h('strong', { className: 'cons-quota-total text-mono', text: t('cons.acctEstPending') });
-const pctEl = h('span', { className: 'cons-acct-pct-text is-ok text-mono', text: '0%' });
-const barFillEl = h('div', { className: 'cons-acct-bar-fill is-ok', style: 'width:0%;' });
-const footEl = h('div', { className: 'cons-quota-foot text-mono', text: '' });
-const el = h('div', { className: 'cons-quota-col' }, [
-h('div', { className: 'cons-quota-row-top' }, [labelEl, resetEl]),
-h('div', { className: 'cons-quota-row-hero' }, [totalEl]),
-h('div', { className: 'cons-quota-bar-row' }, [
-h('div', { className: 'cons-acct-bar' }, [barFillEl]),
-pctEl,
-]),
-footEl,
-]);
-return { el, labelEl, resetEl, totalEl, pctEl, barFillEl, footEl };
-}
-const quota5hCol = createQuotaColumn('cons.acct5hTitle');
-const quotaWeekCol = createQuotaColumn('cons.acctWeekTitle');
-const accountQuotaPanel = h('section', { className: 'panel cons-acct-quota-panel', hidden: true }, [
-h('div', { className: 'panel-header cons-quota-head' }, [
-h('span', { className: 'panel-title cons-quota-head-title' }, [
-createSvgIcon('clock', { size: 13 }),
-acctQuotaTitleEl,
-]),
-acctQuotaTierBadgeEl,
-]),
-h('div', { className: 'cons-quota-matrix' }, [quota5hCol.el, quotaWeekCol.el]),
-]);
-function syncAccountScopePill() {
-const acctInfo = accountScopeData?.account;
-const displayLabel = acctInfo?.accountLabel || acctInfo?.emailMasked || '';
-const avail = Boolean(accountScopeData?.available && displayLabel);
-patchAttr(accountScopeBtn, 'hidden', !avail);
-patchAttr(dateSpanBadge, 'hidden', avail);
-if (!avail) return;
-patchText(accountEmailEl, displayLabel);
-const hasTier = Boolean(acctInfo.tierShort);
-patchAttr(accountTierEl, 'hidden', !hasTier);
-if (hasTier) patchText(accountTierEl, acctInfo.tierShort);
-patchClasses(accountScopeBtn, { 'is-active': accountFilterEnabled });
-patchAttr(accountScopeBtn, 'aria-pressed', accountFilterEnabled ? 'true' : 'false');
-patchAttr(
-accountScopeBtn,
-'title',
-accountFilterEnabled ? t('cons.acctPillActiveTip') : t('cons.acctPillInactiveTip')
-);
-}
-function renderQuotaColumn(col, est) {
-if (!est || !est.available) {
-patchText(col.resetEl, '');
-patchText(col.totalEl, '--');
-patchText(col.pctEl, '--');
-patchClasses(col.pctEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
-col.barFillEl.style.width = '0%';
-patchClasses(col.barFillEl, { 'is-ok': true, 'is-warn': false, 'is-danger': false });
-patchText(col.footEl, t('cons.acctNoData'));
-patchAttr(col.el, 'title', null);
-return;
-}
-const usedPct = Math.max(0, Math.min(100, Number(est.usedPct || 0)));
-const tone = resolveQuotaToneClass(usedPct);
-patchText(
-col.resetEl,
-est.msUntilReset > 0
-? t('cons.acctResetIn', { time: formatDurationShortMs(est.msUntilReset) })
-: ''
-);
-patchText(
-col.totalEl,
-est.estTotalUsd !== null && est.estTotalUsd !== undefined
-? formatUsd(est.estTotalUsd)
-: t('cons.acctEstPending')
-);
-patchText(col.pctEl, `${usedPct.toFixed(1)}%`);
-patchClasses(col.pctEl, {
-'is-ok': tone === 'is-ok',
-'is-warn': tone === 'is-warn',
-'is-danger': tone === 'is-danger',
-});
-col.barFillEl.style.width = `${usedPct}%`;
-patchClasses(col.barFillEl, {
-'is-ok': tone === 'is-ok',
-'is-warn': tone === 'is-warn',
-'is-danger': tone === 'is-danger',
-});
-patchText(
-col.footEl,
-est.cycleCalls > 0
-? t('cons.acctCycleUsed', { used: formatUsd(est.cycleUsedUsd || 0) })
-: t('cons.acctCycleIdle')
-);
-const tip =
-est.estimateSource === 'delta'
-? t('cons.acctSrcDelta', {
-usd: formatUsd(est.deltaUsd || 0),
-pct: Number(est.deltaPct || 0).toFixed(1),
-})
-: est.estimateSource === 'window'
-? t('cons.acctSrcWindow', {
-usd: formatUsd(est.cycleUsedUsd || 0),
-pct: usedPct.toFixed(1),
-})
-: null;
-patchAttr(col.el, 'title', tip);
-}
-function renderAccountQuotaPanel() {
-const gq = accountScopeData?.geminiQuota;
-const showCard = Boolean(
-accountFilterEnabled && accountScopeData?.available && (gq?.fiveHour || gq?.weekly)
-);
-patchAttr(accountQuotaPanel, 'hidden', !showCard);
-if (!showCard) return;
-const tierText = accountScopeData.account?.tierName || accountScopeData.account?.tierShort || '';
-patchAttr(acctQuotaTierBadgeEl, 'hidden', !tierText);
-if (tierText) patchText(acctQuotaTierBadgeEl, tierText);
-renderQuotaColumn(quota5hCol, gq?.fiveHour || null);
-renderQuotaColumn(quotaWeekCol, gq?.weekly || null);
-}
-async function loadAccountScopeSummary({ force = false, refreshUserStatus = true } = {}) {
-const st = telemetryStore.getState();
-const range = st.selectedTimeRange || 'today';
-const startMs = range === 'custom' ? Number(st.customStartMs || 0) : 0;
-const endMs = range === 'custom' ? Number(st.customEndMs || 0) : 0;
-const rev = Number(st.telemetry?.consumption?.revision || 0);
-const fetchKey = `${range}:${startMs}:${endMs}:${rev}`;
-const nowMs = Date.now();
-if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 4000) {
-return;
-}
-lastAccountFetchKey = fetchKey;
-lastAccountFetchAtMs = nowMs;
-const seq = ++accountScopeReqSeq;
-try {
-const res = await fetchAccountScopeSummaryClient({
-range,
-startMs,
-endMs,
-activeCascadeId: st.telemetry?.activeConversation?.cascadeId || '',
-refreshUserStatus,
-});
-if (seq !== accountScopeReqSeq) return;
-if (res && res.ok) {
-accountScopeData = res;
-syncAccountScopePill();
-lastRenderedTuple = null;
-if (getVisibleMonitorView() === 'consumption' && latestSlice) {
-renderConsumptionData(latestSlice);
-}
-}
-} catch {
-}
-}
 function drillDownToTimeRange(startMs, endMsExclusive) {
 const minMs = floorToStartOfMinuteMs(startMs);
 const maxMs = ceilToEndOfMinuteMs(endMsExclusive - 1);
@@ -22004,7 +22089,7 @@ style: 'display: flex; flex-direction: column; gap: var(--space-3); padding-bott
 },
 [
 overviewPanel,
-accountQuotaPanel,
+accountQuota.panelEl,
 trendPanel,
 modelsPanel,
 ]
@@ -22039,23 +22124,9 @@ if (slice.compact) {
 patchText(pendingEl, t('multi.loading'));
 return;
 }
-syncAccountScopePill();
-renderAccountQuotaPanel();
-const useAccountFiltered = Boolean(
-accountFilterEnabled &&
-accountScopeData?.available &&
-accountScopeData?.consumption &&
-matchesConsumptionRange(
-accountScopeData.consumption.selectedRange,
-slice.range,
-slice.customStartMs,
-slice.customEndMs
-)
-);
-const cons = useAccountFiltered ? accountScopeData.consumption : slice.consumption || {};
-const effectiveModels = useAccountFiltered
-? accountScopeData.modelBreakdown || []
-: slice.modelBreakdown;
+accountQuota.syncUi();
+const { useAccountFiltered, cons, effectiveModels, stateTuple } =
+accountQuota.resolveEffectiveSlice(slice);
 const rangeInfo = cons.selectedRange || {};
 timeFilterSwitch.setValue(slice.range);
 patchAttr(customRangeBar, 'hidden', slice.range !== 'custom');
@@ -22095,8 +22166,7 @@ cons.trendSeries,
 effectiveModels,
 modelSortKey,
 modelSortDir,
-accountFilterEnabled,
-accountScopeData,
+...stateTuple,
 ];
 if (isSameRenderTuple(lastRenderedTuple, renderTuple)) return;
 drawConsumptionData(
@@ -22246,7 +22316,7 @@ return;
 isDirty = false;
 renderConsumptionData(slice);
 if (!slice.compact) {
-void loadAccountScopeSummary({ force: false });
+void accountQuota.load({ force: false });
 }
 if (!prefetchedOnCurrentVisit && Number(slice?.consumption?.revision || 0) > 0) {
 prefetchedOnCurrentVisit = true;
@@ -22267,7 +22337,7 @@ if (latestSlice) {
 renderConsumptionData(latestSlice);
 }
 }
-void loadAccountScopeSummary({ force: true });
+void accountQuota.load({ force: true });
 if (!prefetchedOnCurrentVisit && Number(latestSlice?.consumption?.revision || 0) > 0) {
 prefetchedOnCurrentVisit = true;
 void prefetchConsumptionPresets();
@@ -22275,7 +22345,7 @@ void prefetchConsumptionPresets();
 }
 );
 if (getVisibleMonitorView() === 'consumption') {
-void loadAccountScopeSummary({ force: true });
+void accountQuota.load({ force: true });
 }
 function syncStaticLocaleLabels() {
 timeFilterSwitch.setProps({
@@ -22291,11 +22361,7 @@ patchText(heroSplitOutputLabel, t('cons.footOutput'));
 patchText(estCostLabel, t('cons.estCost'));
 patchText(cacheHitRateLabel, t('cons.cacheHitRate'));
 patchText(avgSpeedLabel, t('cons.avgOutputSpeed'));
-patchText(acctQuotaTitleEl, t('cons.acctQuotaTitle'));
-patchText(quota5hCol.labelEl, t('cons.acct5hTitle'));
-patchText(quotaWeekCol.labelEl, t('cons.acctWeekTitle'));
-syncAccountScopePill();
-renderAccountQuotaPanel();
+accountQuota.refreshLocale();
 consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));
 consExportMenu.refs.updateItemLabels({
 xlsx: { label: t('cons.exportXlsx'), title: t('cons.exportXlsxTip') },
@@ -22841,14 +22907,304 @@ loadTeamStats,
 return { TeamView };
 })();
 
-// --- src/views/SettingsView.js ---
-const { SettingsView } = (() => {
+// --- src/views/TeamSettingsSection.js ---
+const { createTeamSettingsSection } = (() => {
 function getTeamAutoUploadOptions() {
 return [
 { value: 'on', label: t('settings.str.on') },
 { value: 'off', label: t('settings.str.off') },
 ];
 }
+function fmtSyncRelTime(ms) {
+if (!ms) return t('team.sync.never');
+const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+if (diffSec < 60) return t('team.sync.justNow');
+if (diffSec < 3600) return t('team.sync.minAgo', { n: Math.floor(diffSec / 60) });
+if (diffSec < 86400) return t('team.sync.hrAgo', { n: Math.floor(diffSec / 3600) });
+return t('team.sync.dayAgo', { n: Math.floor(diffSec / 86400) });
+}
+function createTeamSettingsSection({ refreshScroll = () => {} } = {}) {
+let latestCloudTeam = null;
+let isBindingTeam = false;
+let isSyncingTeam = false;
+let unbindConfirmArmed = false;
+let unbindConfirmTimer = null;
+const teamPanelTitleEl = h('span', { text: t('settings.team.title') });
+const teamPanelStatusEl = h('span', { className: 'panel-meta', text: '' });
+const inviteInputEl = h('input', {
+type: 'text',
+className: 'settings-team-input',
+placeholder: t('settings.team.invitePlaceholder'),
+autocomplete: 'off',
+spellcheck: false,
+});
+const teamFeedbackEl = h('div', { className: 'settings-team-hint', hidden: true });
+const bindTeamBtnText = h('span', { text: t('settings.team.bindBtn') });
+const bindTeamBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn btn-primary',
+onClick: async () => {
+if (isBindingTeam) return;
+const rawLink = String(inviteInputEl.value || '').trim();
+if (!rawLink) {
+patchText(teamFeedbackEl, t('settings.team.invitePlaceholder'));
+patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
+patchAttr(teamFeedbackEl, 'hidden', false);
+return;
+}
+isBindingTeam = true;
+patchAttr(bindTeamBtn, 'disabled', true);
+patchText(bindTeamBtnText, t('settings.team.bindingBtn'));
+patchAttr(teamFeedbackEl, 'hidden', true);
+try {
+const res = await bindCloudTeam(rawLink);
+if (res?.ok) {
+inviteInputEl.value = '';
+showUiToast({
+message: t('settings.team.bindOk', { team: res.status?.teamName || '' }),
+tone: 'ok',
+durationMs: 3200,
+});
+} else {
+patchText(teamFeedbackEl, res?.error || t('team.err.syncFailed'));
+patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
+patchAttr(teamFeedbackEl, 'hidden', false);
+}
+} catch (err) {
+patchText(teamFeedbackEl, err?.message || t('team.err.syncFailed'));
+patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
+patchAttr(teamFeedbackEl, 'hidden', false);
+} finally {
+isBindingTeam = false;
+patchAttr(bindTeamBtn, 'disabled', false);
+patchText(bindTeamBtnText, t('settings.team.bindBtn'));
+refreshScroll();
+}
+},
+},
+[createSvgIcon('link', { size: 12 }), bindTeamBtnText]
+);
+const teamUnboundDescEl = h('div', {
+className: 'settings-team-hint',
+text: t('settings.team.unboundDesc'),
+});
+const teamUnboundBox = h('div', { style: 'display:flex;flex-direction:column;gap:8px;' }, [
+teamUnboundDescEl,
+h('div', { className: 'settings-team-input-row' }, [inviteInputEl, bindTeamBtn]),
+teamFeedbackEl,
+]);
+const teamBoundSummaryEl = h('div', { className: 'settings-team-meta-row' });
+const teamEmailMatchEl = h('div', { className: 'settings-team-hint' });
+const teamSyncMetaEl = h('div', { className: 'settings-team-hint text-mono' });
+const teamErrorEl = h('div', { className: 'settings-team-hint is-error', hidden: true });
+const teamAutoUploadLabelEl = h('label', { text: t('settings.team.autoUploadLabel') });
+const teamAutoUploadSwitch = SegmentedControl({
+modelValue: 'on',
+options: getTeamAutoUploadOptions(),
+compact: true,
+ariaLabel: t('settings.team.autoUploadLabel'),
+onUpdateModelValue: async (val) => {
+try {
+await setCloudTeamEnabledClient(val === 'on');
+} catch (err) {
+showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3000 });
+}
+},
+});
+const viewTeamBtnText = h('span', { text: t('settings.team.viewTeamBtn') });
+const viewTeamBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn btn-primary',
+onClick: () => uiStore.setState({ activeView: 'team' }),
+},
+[createSvgIcon('users', { size: 12 }), viewTeamBtnText]
+);
+const teamSyncNowBtnText = h('span', { text: t('settings.team.syncNowBtn') });
+const teamSyncNowBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn btn-secondary',
+onClick: async () => {
+if (isSyncingTeam) return;
+isSyncingTeam = true;
+patchAttr(teamSyncNowBtn, 'disabled', true);
+patchText(teamSyncNowBtnText, t('settings.team.syncingBtn'));
+try {
+const res = await syncCloudTeamNowClient();
+if (res?.ok) {
+showUiToast({
+message: t('team.toast.synced', { n: Number(res.uploaded || 0) }),
+tone: 'ok',
+durationMs: 2800,
+});
+} else if (res?.error) {
+showUiToast({ message: res.error, tone: 'warn', durationMs: 3600 });
+}
+} catch (err) {
+showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3600 });
+} finally {
+isSyncingTeam = false;
+patchAttr(teamSyncNowBtn, 'disabled', false);
+patchText(teamSyncNowBtnText, t('settings.team.syncNowBtn'));
+}
+},
+},
+[createSvgIcon('refresh', { size: 12 }), teamSyncNowBtnText]
+);
+const teamBackfillBtnText = h('span', { text: t('settings.team.backfillTodayBtn') });
+const teamBackfillBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn btn-secondary',
+onClick: async () => {
+if (isSyncingTeam) return;
+isSyncingTeam = true;
+patchAttr(teamSyncNowBtn, 'disabled', true);
+patchAttr(teamBackfillBtn, 'disabled', true);
+patchText(teamBackfillBtnText, t('settings.team.syncingBtn'));
+try {
+const res = await syncCloudTeamNowClient({ backfillToday: true });
+if (res?.ok) {
+showUiToast({
+message: t('team.toast.synced', { n: Number(res.uploaded || 0) }),
+tone: 'ok',
+durationMs: 3200,
+});
+} else if (res?.error) {
+showUiToast({ message: res.error, tone: 'warn', durationMs: 3800 });
+}
+} catch (err) {
+showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3600 });
+} finally {
+isSyncingTeam = false;
+patchAttr(teamSyncNowBtn, 'disabled', false);
+patchAttr(teamBackfillBtn, 'disabled', false);
+patchText(teamBackfillBtnText, t('settings.team.backfillTodayBtn'));
+}
+},
+},
+[teamBackfillBtnText]
+);
+const unbindTeamBtnText = h('span', { text: t('settings.team.unbindBtn') });
+const unbindTeamBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn btn-secondary',
+onClick: async () => {
+if (!unbindConfirmArmed) {
+unbindConfirmArmed = true;
+patchText(unbindTeamBtnText, t('settings.team.unbindConfirmBtn'));
+clearTimeout(unbindConfirmTimer);
+unbindConfirmTimer = setTimeout(() => {
+unbindConfirmArmed = false;
+patchText(unbindTeamBtnText, t('settings.team.unbindBtn'));
+}, 3500);
+return;
+}
+clearTimeout(unbindConfirmTimer);
+unbindConfirmArmed = false;
+patchText(unbindTeamBtnText, t('settings.team.unbindBtn'));
+await unbindCloudTeamClient();
+showUiToast({ message: t('settings.team.unbindOk'), tone: 'info', durationMs: 2600 });
+},
+},
+[unbindTeamBtnText]
+);
+const teamBoundBox = h('div', { style: 'display:flex;flex-direction:column;gap:8px;', hidden: true }, [
+teamBoundSummaryEl,
+teamEmailMatchEl,
+teamSyncMetaEl,
+teamErrorEl,
+h('div', { className: 'form-row' }, [teamAutoUploadLabelEl, teamAutoUploadSwitch.el]),
+h('div', { className: 'settings-compact-actions' }, [viewTeamBtn, teamSyncNowBtn, teamBackfillBtn, unbindTeamBtn]),
+]);
+const el = h('section', { className: 'panel' }, [
+h('div', { className: 'panel-header' }, [
+h('div', { className: 'panel-title' }, [createSvgIcon('users', { size: 14 }), teamPanelTitleEl]),
+teamPanelStatusEl,
+]),
+teamUnboundBox,
+teamBoundBox,
+]);
+function render(ct) {
+latestCloudTeam = ct || null;
+const isBound = Boolean(ct?.bound);
+patchAttr(teamUnboundBox, 'hidden', isBound);
+patchAttr(teamBoundBox, 'hidden', !isBound);
+if (!isBound) {
+patchText(teamPanelStatusEl, t('team.status.unbound'));
+return;
+}
+patchText(teamPanelStatusEl, ct.teamName || '');
+patchText(
+teamBoundSummaryEl,
+t('settings.team.boundSummary', {
+team: ct.teamName || '—',
+nickname: ct.nickname || '—',
+email: ct.emailMasked || '***',
+})
+);
+if (ct.emailMatched === 1) {
+patchText(teamEmailMatchEl, t('settings.team.matchedOk'));
+patchClasses(teamEmailMatchEl, { 'is-ok': true, 'is-error': false });
+} else if (ct.emailMatched === 0) {
+patchText(teamEmailMatchEl, t('settings.team.mismatchHint'));
+patchClasses(teamEmailMatchEl, { 'is-ok': false, 'is-error': true });
+} else {
+patchText(teamEmailMatchEl, t('settings.team.matchWaiting'));
+patchClasses(teamEmailMatchEl, { 'is-ok': false, 'is-error': false });
+}
+patchText(
+teamSyncMetaEl,
+t('settings.team.syncMeta', {
+time: fmtSyncRelTime(ct.lastSyncAtMs || ct.lastHeartbeatAtMs),
+pending: Number(ct.pendingCount || 0),
+total: Number(ct.totalUploadedCount || 0),
+})
+);
+const hasErr = Boolean(ct.lastSyncError);
+patchAttr(teamErrorEl, 'hidden', !hasErr);
+if (hasErr) patchText(teamErrorEl, ct.lastSyncError);
+teamAutoUploadSwitch.setProps({
+modelValue: ct.enabled !== false ? 'on' : 'off',
+options: getTeamAutoUploadOptions(),
+});
+}
+function refreshLocale() {
+patchText(teamPanelTitleEl, t('settings.team.title'));
+patchAttr(inviteInputEl, 'placeholder', t('settings.team.invitePlaceholder'));
+patchText(teamUnboundDescEl, t('settings.team.unboundDesc'));
+patchText(teamAutoUploadLabelEl, t('settings.team.autoUploadLabel'));
+patchText(viewTeamBtnText, t('settings.team.viewTeamBtn'));
+if (!isBindingTeam) patchText(bindTeamBtnText, t('settings.team.bindBtn'));
+if (!isSyncingTeam) {
+patchText(teamSyncNowBtnText, t('settings.team.syncNowBtn'));
+patchText(teamBackfillBtnText, t('settings.team.backfillTodayBtn'));
+}
+patchText(
+unbindTeamBtnText,
+unbindConfirmArmed ? t('settings.team.unbindConfirmBtn') : t('settings.team.unbindBtn')
+);
+render(latestCloudTeam);
+}
+function destroy() {
+if (unbindConfirmTimer) clearTimeout(unbindConfirmTimer);
+teamAutoUploadSwitch.destroy();
+}
+return { el, render, refreshLocale, destroy };
+}
+return { createTeamSettingsSection };
+})();
+
+// --- src/views/SettingsView.js ---
+const { SettingsView } = (() => {
 function getLanguageOptions() {
 return [
 { value: 'auto', label: t('settings.gen.langAuto') },
@@ -23270,218 +23626,10 @@ resetAllBtn,
 ]),
 ]),
 ]);
-let latestCloudTeam = null;
-let isBindingTeam = false;
-let isSyncingTeam = false;
-let unbindConfirmArmed = false;
-let unbindConfirmTimer = null;
-const teamPanelTitleEl = h('span', { text: t('settings.team.title') });
-const teamPanelStatusEl = h('span', { className: 'panel-meta', text: '' });
-const inviteInputEl = h('input', {
-type: 'text',
-className: 'settings-team-input',
-placeholder: t('settings.team.invitePlaceholder'),
-autocomplete: 'off',
-spellcheck: false,
-});
-const bindTeamBtnText = h('span', { text: t('settings.team.bindBtn') });
-const bindTeamBtn = h(
-'button',
-{
-type: 'button',
-className: 'btn btn-primary',
-onClick: async () => {
-if (isBindingTeam) return;
-const rawLink = String(inviteInputEl.value || '').trim();
-if (!rawLink) {
-patchText(teamFeedbackEl, t('settings.team.invitePlaceholder'));
-patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
-patchAttr(teamFeedbackEl, 'hidden', false);
-return;
-}
-isBindingTeam = true;
-patchAttr(bindTeamBtn, 'disabled', true);
-patchText(bindTeamBtnText, t('settings.team.bindingBtn'));
-patchAttr(teamFeedbackEl, 'hidden', true);
-try {
-const res = await bindCloudTeam(rawLink);
-if (res?.ok) {
-inviteInputEl.value = '';
-showUiToast({
-message: t('settings.team.bindOk', { team: res.status?.teamName || '' }),
-tone: 'ok',
-durationMs: 3200,
-});
-} else {
-patchText(teamFeedbackEl, res?.error || t('team.err.syncFailed'));
-patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
-patchAttr(teamFeedbackEl, 'hidden', false);
-}
-} catch (err) {
-patchText(teamFeedbackEl, err?.message || t('team.err.syncFailed'));
-patchClasses(teamFeedbackEl, { 'is-error': true, 'is-ok': false });
-patchAttr(teamFeedbackEl, 'hidden', false);
-} finally {
-isBindingTeam = false;
-patchAttr(bindTeamBtn, 'disabled', false);
-patchText(bindTeamBtnText, t('settings.team.bindBtn'));
-refreshScroll();
-}
-},
-},
-[createSvgIcon('link', { size: 12 }), bindTeamBtnText]
-);
-const teamUnboundDescEl = h('div', {
-className: 'settings-team-hint',
-text: t('settings.team.unboundDesc'),
-});
-const teamFeedbackEl = h('div', { className: 'settings-team-hint', hidden: true });
-const teamUnboundBox = h('div', { style: 'display:flex;flex-direction:column;gap:8px;' }, [
-teamUnboundDescEl,
-h('div', { className: 'settings-team-input-row' }, [inviteInputEl, bindTeamBtn]),
-teamFeedbackEl,
-]);
-const teamBoundSummaryEl = h('div', { className: 'settings-team-meta-row' });
-const teamEmailMatchEl = h('div', { className: 'settings-team-hint' });
-const teamSyncMetaEl = h('div', { className: 'settings-team-hint text-mono' });
-const teamErrorEl = h('div', { className: 'settings-team-hint is-error', hidden: true });
-const teamAutoUploadLabelEl = h('label', { text: t('settings.team.autoUploadLabel') });
-const teamAutoUploadSwitch = SegmentedControl({
-modelValue: 'on',
-options: getTeamAutoUploadOptions(),
-compact: true,
-ariaLabel: t('settings.team.autoUploadLabel'),
-onUpdateModelValue: async (val) => {
-try {
-await setCloudTeamEnabledClient(val === 'on');
-} catch (err) {
-showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3000 });
-}
-},
-});
-const viewTeamBtnText = h('span', { text: t('settings.team.viewTeamBtn') });
-const viewTeamBtn = h(
-'button',
-{
-type: 'button',
-className: 'btn btn-primary',
-onClick: () => uiStore.setState({ activeView: 'team' }),
-},
-[createSvgIcon('users', { size: 12 }), viewTeamBtnText]
-);
-const teamSyncNowBtnText = h('span', { text: t('settings.team.syncNowBtn') });
-const teamSyncNowBtn = h(
-'button',
-{
-type: 'button',
-className: 'btn btn-secondary',
-onClick: async () => {
-if (isSyncingTeam) return;
-isSyncingTeam = true;
-patchAttr(teamSyncNowBtn, 'disabled', true);
-patchText(teamSyncNowBtnText, t('settings.team.syncingBtn'));
-try {
-const res = await syncCloudTeamNowClient();
-if (res?.ok) {
-showUiToast({
-message: t('team.toast.synced', { n: Number(res.uploaded || 0) }),
-tone: 'ok',
-durationMs: 2800,
-});
-} else if (res?.error) {
-showUiToast({ message: res.error, tone: 'warn', durationMs: 3600 });
-}
-} catch (err) {
-showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3600 });
-} finally {
-isSyncingTeam = false;
-patchAttr(teamSyncNowBtn, 'disabled', false);
-patchText(teamSyncNowBtnText, t('settings.team.syncNowBtn'));
-}
-},
-},
-[createSvgIcon('refresh', { size: 12 }), teamSyncNowBtnText]
-);
-const teamBackfillBtnText = h('span', { text: t('settings.team.backfillTodayBtn') });
-const teamBackfillBtn = h(
-'button',
-{
-type: 'button',
-className: 'btn btn-secondary',
-onClick: async () => {
-if (isSyncingTeam) return;
-isSyncingTeam = true;
-patchAttr(teamSyncNowBtn, 'disabled', true);
-patchAttr(teamBackfillBtn, 'disabled', true);
-patchText(teamBackfillBtnText, t('settings.team.syncingBtn'));
-try {
-const res = await syncCloudTeamNowClient({ backfillToday: true });
-if (res?.ok) {
-showUiToast({
-message: t('team.toast.synced', { n: Number(res.uploaded || 0) }),
-tone: 'ok',
-durationMs: 3200,
-});
-} else if (res?.error) {
-showUiToast({ message: res.error, tone: 'warn', durationMs: 3800 });
-}
-} catch (err) {
-showUiToast({ message: err?.message || t('team.err.syncFailed'), tone: 'warn', durationMs: 3600 });
-} finally {
-isSyncingTeam = false;
-patchAttr(teamSyncNowBtn, 'disabled', false);
-patchAttr(teamBackfillBtn, 'disabled', false);
-patchText(teamBackfillBtnText, t('settings.team.backfillTodayBtn'));
-}
-},
-},
-[teamBackfillBtnText]
-);
-const unbindTeamBtnText = h('span', { text: t('settings.team.unbindBtn') });
-const unbindTeamBtn = h(
-'button',
-{
-type: 'button',
-className: 'btn btn-secondary',
-onClick: async () => {
-if (!unbindConfirmArmed) {
-unbindConfirmArmed = true;
-patchText(unbindTeamBtnText, t('settings.team.unbindConfirmBtn'));
-clearTimeout(unbindConfirmTimer);
-unbindConfirmTimer = setTimeout(() => {
-unbindConfirmArmed = false;
-patchText(unbindTeamBtnText, t('settings.team.unbindBtn'));
-}, 3500);
-return;
-}
-clearTimeout(unbindConfirmTimer);
-unbindConfirmArmed = false;
-patchText(unbindTeamBtnText, t('settings.team.unbindBtn'));
-await unbindCloudTeamClient();
-showUiToast({ message: t('settings.team.unbindOk'), tone: 'info', durationMs: 2600 });
-},
-},
-[unbindTeamBtnText]
-);
-const teamBoundBox = h('div', { style: 'display:flex;flex-direction:column;gap:8px;', hidden: true }, [
-teamBoundSummaryEl,
-teamEmailMatchEl,
-teamSyncMetaEl,
-teamErrorEl,
-h('div', { className: 'form-row' }, [teamAutoUploadLabelEl, teamAutoUploadSwitch.el]),
-h('div', { className: 'settings-compact-actions' }, [viewTeamBtn, teamSyncNowBtn, teamBackfillBtn, unbindTeamBtn]),
-]);
-const cloudTeamPanel = h('section', { className: 'panel' }, [
-h('div', { className: 'panel-header' }, [
-h('div', { className: 'panel-title' }, [createSvgIcon('users', { size: 14 }), teamPanelTitleEl]),
-teamPanelStatusEl,
-]),
-teamUnboundBox,
-teamBoundBox,
-]);
+const teamSection = createTeamSettingsSection({ refreshScroll });
 const generalPane = h('div', { className: 'settings-tab-stack' }, [
 appearancePanel,
-cloudTeamPanel,
+teamSection.el,
 maintPanel,
 ]);
 function renderGeneralSettings(settings) {
@@ -23585,58 +23733,6 @@ patchClasses(updatePluginBtn, {
 'btn-secondary': !updateAvailable,
 });
 }
-function fmtSyncRelTime(ms) {
-if (!ms) return t('team.sync.never');
-const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-if (diffSec < 60) return t('team.sync.justNow');
-if (diffSec < 3600) return t('team.sync.minAgo', { n: Math.floor(diffSec / 60) });
-if (diffSec < 86400) return t('team.sync.hrAgo', { n: Math.floor(diffSec / 3600) });
-return t('team.sync.dayAgo', { n: Math.floor(diffSec / 86400) });
-}
-function renderCloudTeamStatus(ct) {
-latestCloudTeam = ct || null;
-const isBound = Boolean(ct?.bound);
-patchAttr(teamUnboundBox, 'hidden', isBound);
-patchAttr(teamBoundBox, 'hidden', !isBound);
-if (!isBound) {
-patchText(teamPanelStatusEl, t('team.status.unbound'));
-return;
-}
-patchText(teamPanelStatusEl, ct.teamName || '');
-patchText(
-teamBoundSummaryEl,
-t('settings.team.boundSummary', {
-team: ct.teamName || '—',
-nickname: ct.nickname || '—',
-email: ct.emailMasked || '***',
-})
-);
-if (ct.emailMatched === 1) {
-patchText(teamEmailMatchEl, t('settings.team.matchedOk'));
-patchClasses(teamEmailMatchEl, { 'is-ok': true, 'is-error': false });
-} else if (ct.emailMatched === 0) {
-patchText(teamEmailMatchEl, t('settings.team.mismatchHint'));
-patchClasses(teamEmailMatchEl, { 'is-ok': false, 'is-error': true });
-} else {
-patchText(teamEmailMatchEl, t('settings.team.matchWaiting'));
-patchClasses(teamEmailMatchEl, { 'is-ok': false, 'is-error': false });
-}
-patchText(
-teamSyncMetaEl,
-t('settings.team.syncMeta', {
-time: fmtSyncRelTime(ct.lastSyncAtMs || ct.lastHeartbeatAtMs),
-pending: Number(ct.pendingCount || 0),
-total: Number(ct.totalUploadedCount || 0),
-})
-);
-const hasErr = Boolean(ct.lastSyncError);
-patchAttr(teamErrorEl, 'hidden', !hasErr);
-if (hasErr) patchText(teamErrorEl, ct.lastSyncError);
-teamAutoUploadSwitch.setProps({
-modelValue: ct.enabled !== false ? 'on' : 'off',
-options: getTeamAutoUploadOptions(),
-});
-}
 function refreshGeneralLabels() {
 patchText(appearanceTitleEl, t('settings.simple.appearanceTitle'));
 patchText(langLabelEl, t('settings.gen.language'));
@@ -23684,21 +23780,7 @@ options: getMountModeOptions(),
 if (latestCloudStatus) {
 renderCloudStatus(latestCloudStatus);
 }
-patchText(teamPanelTitleEl, t('settings.team.title'));
-patchAttr(inviteInputEl, 'placeholder', t('settings.team.invitePlaceholder'));
-patchText(teamUnboundDescEl, t('settings.team.unboundDesc'));
-patchText(teamAutoUploadLabelEl, t('settings.team.autoUploadLabel'));
-patchText(viewTeamBtnText, t('settings.team.viewTeamBtn'));
-if (!isBindingTeam) patchText(bindTeamBtnText, t('settings.team.bindBtn'));
-if (!isSyncingTeam) {
-patchText(teamSyncNowBtnText, t('settings.team.syncNowBtn'));
-patchText(teamBackfillBtnText, t('settings.team.backfillTodayBtn'));
-}
-patchText(
-unbindTeamBtnText,
-unbindConfirmArmed ? t('settings.team.unbindConfirmBtn') : t('settings.team.unbindBtn')
-);
-renderCloudTeamStatus(latestCloudTeam);
+teamSection.refreshLocale();
 renderBridgeMountDiag(latestWindowBridge);
 }
 viewScrollbar = CustomScrollbar({
@@ -23723,7 +23805,7 @@ if (getVisibleMonitorView(ui) !== 'settings') return;
 const telemetry = telemetryStore.getState().telemetry;
 if (telemetry?.settings) renderGeneralSettings(telemetry.settings);
 if (telemetry?.cloudStatus) renderCloudStatus(telemetry.cloudStatus);
-renderCloudTeamStatus(telemetry?.cloudTeam);
+teamSection.render(telemetry?.cloudTeam);
 renderBridgeMountDiag(telemetry?.windowBridge);
 refreshScroll();
 }
@@ -23752,7 +23834,6 @@ onCleanup(() => {
 if (displayTimer) clearTimeout(displayTimer);
 if (maintTimer) clearTimeout(maintTimer);
 if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
-if (unbindConfirmTimer) clearTimeout(unbindConfirmTimer);
 clearNoTargetsDiagTimer();
 unsubTelemetry();
 unsubUi();
@@ -23763,7 +23844,7 @@ themeColorPicker.destroy();
 fontScaleSwitch.destroy();
 stepModelSelect.destroy();
 windowMountSelect.destroy();
-teamAutoUploadSwitch.destroy();
+teamSection.destroy();
 viewScrollbar.destroy();
 });
 return {
