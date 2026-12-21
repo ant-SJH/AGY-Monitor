@@ -16,7 +16,7 @@ import { DATA_DIR, lsRuntimeEndpoint } from './config.mjs';
 import { writeJsonAtomicSync } from './fs-atomic.mjs';
 import { getEndpointCacheStore } from './endpoint-registry.mjs';
 import { callLsRpc } from './ls-rpc.mjs';
-import { computeStepCost, createStepModelResolver } from './model-pricing.mjs';
+import { computeStepCost, createStepModelResolver, resolveStepPricing } from './model-pricing.mjs';
 import { aggregateSelectedWindowUsage } from './usage-aggregator.mjs';
 
 const ACCOUNT_SCOPE_STATE_FILE = join(DATA_DIR, 'current_account_scope.json');
@@ -122,8 +122,8 @@ function resolveTierShort(tierId, tierName) {
 
 export function classifyAccountPoolKey(rawModelId, rawLabel = '', rawFamily = '') {
   const text = `${String(rawModelId || '')} ${String(rawLabel || '')} ${String(rawFamily || '')}`.toLowerCase();
-  if (/claude|opus|sonnet|haiku|fable|\bgpt\b|openai|^3p[-_]/.test(text)) return 'claude';
-  if (/gemini|neon|carbon|argon|hydrogen|helix|orchestrator/.test(text)) return 'gemini';
+  if (/claude|opus|sonnet|haiku|fable|\bgpt\b|\bastra\b|openai|^3p[-_]/.test(text)) return 'claude';
+  if (/gemini|neon|carbon|argon|hydrogen|helium|helix|orchestrator|nano[-_\s]?banana/.test(text)) return 'gemini';
   return 'other';
 }
 
@@ -305,7 +305,7 @@ export function extractGeminiBucketsFromQuotaSummary(rawSummary, nowMs = Date.no
     const gName = String(group.displayName || '').toLowerCase();
     // Skip Claude / GPT / third-party groups
     if (/claude|gpt|third[-_\s]?party/.test(gName)) continue;
-    const isGeminiGroup = /gemini|argon|carbon|neon|hydrogen/.test(gName);
+    const isGeminiGroup = /gemini|argon|carbon|neon|hydrogen|helium/.test(gName);
     const buckets = Array.isArray(group.buckets) ? group.buckets : [];
     for (const b of buckets) {
       if (!b || typeof b !== 'object') continue;
@@ -772,7 +772,8 @@ export async function getCurrentAccountScopeSummary({
     const inTok = Math.max(0, Math.floor(Number(st.inputTokens || 0)));
     const cacheTok = Math.max(0, Math.floor(Number(st.cacheReadTokens || 0)));
     const outTok = Math.max(0, Math.floor(Number(st.outputTokens || 0)));
-    const rawCost = computeStepCost(st, mInfo?.pricing);
+    const effectivePricing = resolveStepPricing(st, mInfo?.pricing);
+    const rawCost = computeStepCost(st, effectivePricing);
     const durSec = Number(st.totalDurationSec || 0);
     const durationMs =
       Number.isFinite(durSec) && durSec > 0

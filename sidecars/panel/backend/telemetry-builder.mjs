@@ -43,17 +43,15 @@ import {
   computeStepCost,
   createStepModelResolver,
   formatUpstreamModelId,
+  resolveEffectiveOutputRate,
+  resolveStepPricing,
 } from './model-pricing.mjs';
-import { getCloudStatus, getPricingPhaseEpoch, pricingCatalogRevision } from './pricing-catalog.mjs';
 import {
-  getCloudTeamPublicStatus,
-  observeLocalLedgerSnapshot,
-  observeRuntimeAccountEmail,
-} from './cloud-team-sync.mjs';
-import {
-  observeCurrentAccountSteps,
-  observeCurrentAccountUserStatus,
-} from './member-scope-estimator.mjs';
+  PLACEHOLDER_MAP,
+  getCloudStatus,
+  getPricingPhaseEpoch,
+  pricingCatalogRevision,
+} from './pricing-catalog.mjs';
 import { getDefaultWindowBridgeStatus } from './window-bridge.mjs';
 import {
   aggregateConsumptionPresetBundle,
@@ -64,6 +62,17 @@ import {
   clearUsageAggregatorMemo,
   normalizeWorkspaceBucket,
 } from './usage-aggregator.mjs';
+
+// === Fork extensions (kept separated from upstream imports to avoid adjacent-line merge conflicts) ===
+import {
+  getCloudTeamPublicStatus,
+  observeLocalLedgerSnapshot,
+  observeRuntimeAccountEmail,
+} from './cloud-team-sync.mjs';
+import {
+  observeCurrentAccountSteps,
+  observeCurrentAccountUserStatus,
+} from './member-scope-estimator.mjs';
 
 const MAX_RECENT_QUICK_STATS = 30;
 const MAX_CONVERSATION_ASSEMBLY_CACHE = 8;
@@ -129,6 +138,80 @@ function findTrajectoryCacheEntry(cascadeId, cacheStore = null, { hydrate = fals
   return null;
 }
 
+const EXPLICIT_WORKER_RESPONSE_RE =
+  /^(?:orchestrator-worker-[a-z0-9.-]+|[a-z0-9][a-z0-9.-]*-worker-agy)$/i;
+
+function canRegisterUpstreamFallback(modelKey, responseModel) {
+  const key = String(modelKey || '').trim();
+  const resp = String(responseModel || '').trim();
+  if (!key || key === 'unknown' || !resp || resp === 'unknown') return false;
+  if (!EXPLICIT_WORKER_RESPONSE_RE.test(resp)) return true;
+  if (key.toLowerCase() === resp.toLowerCase()) return true;
+  if (!/^MODEL_PLACEHOLDER_/i.test(key)) return false;
+  const staticPh = PLACEHOLDER_MAP[key];
+  if (staticPh?.modelId && staticPh.modelId.toLowerCase() !== resp.toLowerCase()) {
+    return false;
+  }
+  return true;
+}
+
+function extractWorkerVariantKey(text = '') {
+  const s = String(text || '').trim();
+  if (!s) return '';
+  const paren = s.match(/\bOrchestrator\s+Worker\s*\(\s*([^)]+?)\s*\)/i);
+  if (paren) {
+    return paren[1]
+      .trim()
+      .toLowerCase()
+      .replace(/^gemini\s+(?:4\s+)?/i, '')
+      .replace(/\s+/g, '-');
+  }
+  const orchW = s.match(/\borchestrator-worker-([a-z0-9][a-z0-9.-]*)/i);
+  if (orchW) return orchW[1].toLowerCase();
+  const agyW = s.match(/\b([a-z0-9][a-z0-9.-]*?)-worker-agy\b/i);
+  if (agyW) {
+    const prefix = agyW[1].toLowerCase();
+    if (prefix === 'gemini-flash' || /^gemini-(?:4-)?hydrogen$/.test(prefix)) return 'hydrogen';
+    if (/^gemini-(?:4-)?helium$/.test(prefix)) return 'helium';
+    if (/^gemini-(?:4-)?neon$/.test(prefix)) return 'neon';
+    return prefix;
+  }
+  return '';
+}
+
+function resolveStepFallbackResponseModel(step, mInfo, knownUpstreamByModelKey) {
+  if (step?.responseModel) return step.responseModel;
+  if (!step?.modelKey || step.modelKey === 'unknown') return '';
+  const fallback = knownUpstreamByModelKey?.get(step.modelKey) || '';
+  if (!fallback) return '';
+  if (EXPLICIT_WORKER_RESPONSE_RE.test(fallback)) {
+    const modelId = String(mInfo?.modelId || '').trim();
+    const label = String(mInfo?.label || '').trim();
+    const key = String(step.modelKey || '').trim();
+    const stepHasWorkerIdentity =
+      EXPLICIT_WORKER_RESPONSE_RE.test(modelId) ||
+      /\bOrchestrator\s+Worker\b|\bworker-agy\b/i.test(label) ||
+      (/^MODEL_PLACEHOLDER_/i.test(key) &&
+        !PLACEHOLDER_MAP[key] &&
+        (!label || label === key || /\bworker\b/i.test(label)));
+    if (!stepHasWorkerIdentity) {
+      return '';
+    }
+    if (
+      EXPLICIT_WORKER_RESPONSE_RE.test(modelId) &&
+      modelId.toLowerCase() !== fallback.toLowerCase()
+    ) {
+      return '';
+    }
+    const fallbackVariant = extractWorkerVariantKey(fallback);
+    const stepVariant = extractWorkerVariantKey(modelId) || extractWorkerVariantKey(label);
+    if (fallbackVariant && stepVariant && fallbackVariant !== stepVariant) {
+      return '';
+    }
+  }
+  return fallback;
+}
+
 function readTrajectoryModelFacts(steps) {
   const cached = trajectoryModelFacts.get(steps);
   if (cached) return cached;
@@ -137,7 +220,9 @@ function readTrajectoryModelFacts(steps) {
   for (const step of steps) {
     if (step?.modelKey && step.modelKey !== 'unknown') {
       if (step.responseModel) {
-        upstream.set(step.modelKey, step.responseModel);
+        if (canRegisterUpstreamFallback(step.modelKey, step.responseModel)) {
+          upstream.set(step.modelKey, step.responseModel);
+        }
       } else {
         fallbackModelKeys.add(step.modelKey);
       }
@@ -185,7 +270,8 @@ function enrichActiveConversationSteps(
   const knownUpstreamByModelKey = sharedUpstreamMap;
   const enrichedActiveSteps = activeSteps.map((st) => {
     const mInfo = resolveStepModel(st);
-    const costUsd = computeStepCost(st, mInfo.pricing);
+    const effectivePricing = resolveStepPricing(st, mInfo.pricing);
+    const costUsd = computeStepCost(st, effectivePricing);
     const metric = speedMetric(st);
 
     sessionCostUsd += costUsd ?? 0;
@@ -199,24 +285,20 @@ function enrichActiveConversationSteps(
     const totalPrompt = st.inputTokens + st.cacheReadTokens;
     const cacheHitPct = totalPrompt > 0 ? (st.cacheReadTokens / totalPrompt) * 100 : 0;
 
-    const inCostUsd = mInfo.pricing ? (st.inputTokens / 1_000_000) * mInfo.pricing.input : null;
-    const cacheCostUsd = mInfo.pricing
-      ? (st.cacheReadTokens / 1_000_000) * mInfo.pricing.cache
+    const inCostUsd = effectivePricing
+      ? (st.inputTokens / 1_000_000) * effectivePricing.input
       : null;
-    const effectiveOutRate = mInfo.pricing
-      ? st.isImageGenStep &&
-        typeof mInfo.pricing.imageOutput === 'number' &&
-        mInfo.pricing.imageOutput > 0
-        ? mInfo.pricing.imageOutput
-        : mInfo.pricing.output
+    const cacheCostUsd = effectivePricing
+      ? (st.cacheReadTokens / 1_000_000) * effectivePricing.cache
       : null;
+    const effectiveOutRate = resolveEffectiveOutputRate(effectivePricing, st);
     const outCostUsd =
       effectiveOutRate !== null ? (st.outputTokens / 1_000_000) * effectiveOutRate : null;
-    const resolvedResponseModel =
-      st.responseModel ||
-      (st.modelKey && st.modelKey !== 'unknown'
-        ? knownUpstreamByModelKey.get(st.modelKey) || ''
-        : '');
+    const resolvedResponseModel = resolveStepFallbackResponseModel(
+      st,
+      mInfo,
+      knownUpstreamByModelKey
+    );
     const rawUpstreamModel =
       resolvedResponseModel ||
       (mInfo.modelId && mInfo.modelId !== 'unknown' ? mInfo.modelId : mInfo.shortName);
@@ -1785,11 +1867,11 @@ export async function buildTelemetryPayloadInternal(
     let latestTokPerSec = null;
     if (bestMetricStep) {
       const mInfo = resolveStepModel(bestMetricStep);
-      const resolvedResp =
-        bestMetricStep.responseModel ||
-        (bestMetricStep.modelKey && bestMetricStep.modelKey !== 'unknown'
-          ? knownUpstreamByModelKey.get(bestMetricStep.modelKey) || ''
-          : '');
+      const resolvedResp = resolveStepFallbackResponseModel(
+        bestMetricStep,
+        mInfo,
+        knownUpstreamByModelKey
+      );
       modelShort = mInfo.shortName || '';
       const rawQuickUpstream =
         resolvedResp ||
@@ -2191,10 +2273,18 @@ function entryNeedsLazyTelemetryUpgrade(entry) {
   const grpVer = Number(entry.contextGroupsTelemetry || 0);
   const needsUndoCtxUpgrade =
     grpVer < 2 || (grpVer === 2 && !entry.steps.some((st) => Boolean(st?.contextBreakdown)));
+  const isImgGenEntry =
+    String(entry.subagentSpec?.typeName || entry.agentTypeName || '')
+      .trim()
+      .toLowerCase() === 'image-generator';
+  const needsImageGenUpgrade =
+    Number(entry.imageGenTelemetry || 0) < 2 &&
+    (isImgGenEntry || entry.steps.some((st) => Boolean(st?.isImageGenStep)));
   return (
     !entry.turnRailTelemetry ||
     !entry.anomalyTelemetry ||
-    needsUndoCtxUpgrade
+    needsUndoCtxUpgrade ||
+    needsImageGenUpgrade
   );
 }
 

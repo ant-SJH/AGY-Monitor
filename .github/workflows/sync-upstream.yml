@@ -39,17 +39,41 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch "https://github.com/${UPSTREAM_REPO}.git" main:refs/remotes/upstream/main
+          UPSTREAM_SHA=$(git rev-parse refs/remotes/upstream/main)
+          FORK_SHA=$(git rev-parse HEAD)
+          echo "upstream_sha=${UPSTREAM_SHA}" >> "$GITHUB_OUTPUT"
+          echo "fork_sha=${FORK_SHA}" >> "$GITHUB_OUTPUT"
           if git merge-base --is-ancestor refs/remotes/upstream/main HEAD; then
             echo "has_upstream=false" >> "$GITHUB_OUTPUT"
             echo "Upstream ${UPSTREAM_REPO} has no new commits."
           else
             echo "has_upstream=true" >> "$GITHUB_OUTPUT"
-            echo "Found new commits from upstream ${UPSTREAM_REPO}."
+            echo "Found new commits from upstream ${UPSTREAM_REPO} (${UPSTREAM_SHA})."
+          fi
+
+      - name: Check whether this conflict was already reported (schedule dedup)
+        id: conflict_cache
+        if: steps.check.outputs.has_upstream == 'true' && github.event_name == 'schedule'
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/upstream-conflict-seen.txt
+          key: upstream-conflict-v1-${{ steps.check.outputs.upstream_sha }}-${{ steps.check.outputs.fork_sha }}
+
+      - name: Skip duplicate scheduled failure notification
+        if: steps.check.outputs.has_upstream == 'true' && github.event_name == 'schedule' && steps.conflict_cache.outputs.cache-hit == 'true'
+        run: |
+          echo "Conflict between fork ${{ steps.check.outputs.fork_sha }} and upstream ${{ steps.check.outputs.upstream_sha }} was already reported in a previous scheduled run. Skipping duplicate failure alert."
+          if [ -n "$GITHUB_STEP_SUMMARY" ]; then
+            {
+              echo "## ⏭️ 已跳过重复冲突告警"
+              echo ""
+              echo "当前 Fork (\`${{ steps.check.outputs.fork_sha }}\`) 与上游 (\`${{ steps.check.outputs.upstream_sha }}\`) 之间存在此前已上报的代码冲突，待手工合并或上游推送新提交后将自动恢复同步；也可随时点击 **Run workflow** 手动重试。"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Attempt clean merge from upstream/main
         id: merge
-        if: steps.check.outputs.has_upstream == 'true'
+        if: steps.check.outputs.has_upstream == 'true' && steps.conflict_cache.outputs.cache-hit != 'true'
         run: |
           PREV_VER=$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('plugin.json','utf8')).version)")
           UP_VER=$(git show refs/remotes/upstream/main:plugin.json | node -e "console.log(JSON.parse(require('node:fs').readFileSync(0,'utf8')).version)")
@@ -58,7 +82,7 @@ jobs:
           if git merge --no-edit --no-commit refs/remotes/upstream/main; then
             echo "merged=true" >> "$GITHUB_OUTPUT"
           else
-            # 自动消解版本号、价格表与前端构建产物的可预期冲突（后续步骤会统一重写版本号、重锚定更新源并重新 build）
+            # 1. 自动消解版本号、价格表与前端构建产物的可预期冲突（后续步骤会统一重写版本号、重锚定更新源并重新 build）
             AUTO_THEIRS_FILES=(
               "plugin.json"
               "pricing-catalog.json"
@@ -75,9 +99,117 @@ jobs:
               fi
             done
 
+            # 2. 对剩余 .js/.mjs 文件，若冲突块全部属于纯 ES import 语句（如双方紧邻增删 import），自动合并去重并交由后续 build + test 校验
+            node --input-type=module - <<'EOF'
+            import { execFileSync } from 'node:child_process';
+            import { readFileSync, writeFileSync } from 'node:fs';
+
+            const unmerged = execFileSync('git', ['diff', '--name-only', '--diff-filter=U'], { encoding: 'utf8' })
+              .split(/\r?\n/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+            function parsePureImportBlock(block) {
+              const stripped = block
+                .replace(/\/\*[\s\S]*?\*\//g, '')
+                .replace(/^\s*\/\/.*$/gm, '')
+                .trim();
+              if (!stripped) return [];
+              const stmts = [];
+              const re = /import\s+(?:(?:\*\s+as\s+[A-Za-z_$][\w$]*)|(?:[A-Za-z_$][\w$]*(?:\s*,\s*\{[\s\S]*?\})?)|(?:\{[\s\S]*?\}))\s+from\s+(['"])([^'"]+)\1\s*;/g;
+              let cursor = 0;
+              let m;
+              while ((m = re.exec(stripped)) !== null) {
+                if (stripped.slice(cursor, m.index).trim() !== '') return null;
+                stmts.push({ raw: m[0].trim(), spec: m[2] });
+                cursor = re.lastIndex;
+              }
+              if (stripped.slice(cursor).trim() !== '') return null;
+              return stmts;
+            }
+
+            function parseNamedSpecifiers(raw) {
+              const m = raw.match(/^import\s+\{([\s\S]*?)\}\s+from\s+(['"])([^'"]+)\2\s*;$/);
+              if (!m) return null;
+              const items = m[1]
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+              return { items, quote: m[2], spec: m[3] };
+            }
+
+            function mergeImportBlocks(ours, theirs) {
+              const oStmts = parsePureImportBlock(ours);
+              const tStmts = parsePureImportBlock(theirs);
+              if (!oStmts || !tStmts) return null;
+              const bySpec = new Map();
+              const order = [];
+              for (const s of [...tStmts, ...oStmts]) {
+                if (!bySpec.has(s.spec)) {
+                  bySpec.set(s.spec, [s.raw]);
+                  order.push(s.spec);
+                } else {
+                  bySpec.get(s.spec).push(s.raw);
+                }
+              }
+              const out = [];
+              for (const spec of order) {
+                const raws = bySpec.get(spec);
+                if (raws.length === 1) {
+                  out.push(raws[0]);
+                  continue;
+                }
+                const parsed = raws.map(parseNamedSpecifiers);
+                if (parsed.every(Boolean)) {
+                  const seen = new Set();
+                  const merged = [];
+                  for (const p of parsed) {
+                    for (const item of p.items) {
+                      if (!seen.has(item)) {
+                        seen.add(item);
+                        merged.push(item);
+                      }
+                    }
+                  }
+                  if (merged.length <= 3) {
+                    out.push(`import { ${merged.join(', ')} } from '${spec}';`);
+                  } else {
+                    out.push(`import {\n${merged.map((x) => `  ${x},`).join('\n')}\n} from '${spec}';`);
+                  }
+                } else {
+                  // Cannot safely merge non-named duplicate imports for the same specifier
+                  return null;
+                }
+              }
+              return out.join('\n');
+            }
+
+            const conflictRe = /<<<<<<< [^\r\n]*\r?\n([\s\S]*?)=======\r?\n([\s\S]*?)>>>>>>> [^\r\n]*/g;
+            for (const file of unmerged) {
+              if (!/\.(?:m?js)$/.test(file)) continue;
+              const src = readFileSync(file, 'utf8');
+              let failed = false;
+              let count = 0;
+              const resolved = src.replace(conflictRe, (_full, ours, theirs) => {
+                count += 1;
+                const merged = mergeImportBlocks(ours, theirs);
+                if (merged === null) {
+                  failed = true;
+                  return _full;
+                }
+                return merged;
+              });
+              if (!failed && count > 0 && !/^(?:<<<<<<<|=======|>>>>>>>)/m.test(resolved)) {
+                writeFileSync(file, resolved, 'utf8');
+                execFileSync('git', ['add', '--', file]);
+                console.log(`Auto-resolved pure ES import conflict(s) in ${file}`);
+              }
+            }
+          EOF
+
             REMAINING=$(git diff --name-only --diff-filter=U)
             if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && [ -z "$REMAINING" ]; then
-              echo "Auto-resolved version/catalog/generated bundle conflicts cleanly."
+              echo "Auto-resolved expected conflicts cleanly."
               echo "merged=true" >> "$GITHUB_OUTPUT"
             else
               echo "merged=false" >> "$GITHUB_OUTPUT"
@@ -86,9 +218,17 @@ jobs:
               else
                 git status --short > /tmp/merge-conflicts.txt || true
               fi
+              printf '%s\n' "${{ steps.check.outputs.upstream_sha }}" > /tmp/upstream-conflict-seen.txt
               git merge --abort || true
             fi
           fi
+
+      - name: Remember reported conflict for schedule dedup
+        if: steps.check.outputs.has_upstream == 'true' && steps.merge.outputs.merged == 'false'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/upstream-conflict-seen.txt
+          key: upstream-conflict-v1-${{ steps.check.outputs.upstream_sha }}-${{ steps.check.outputs.fork_sha }}
 
       - name: Report merge conflict (Summary + optional Issue)
         if: steps.check.outputs.has_upstream == 'true' && steps.merge.outputs.merged == 'false'
@@ -101,6 +241,7 @@ jobs:
               : '(unknown)';
             const body = [
               'GitHub Actions 自动合并上游更新时检测到代码冲突，已自动中止合并，未改动 `main` 分支。',
+              '（为避免每日重复告警，同一上游提交仅触发本次失败通知，待手工合并或上游推送新提交后恢复。）',
               '',
               '### 冲突文件',
               '```',
@@ -180,13 +321,15 @@ jobs:
           pkg.version = nextVer;
           writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
 
-          // 3. Re-anchor pricing-catalog.json to this Fork
-          const cat = JSON.parse(readFileSync('pricing-catalog.json', 'utf8'));
-          cat.latestPluginVersion = nextVer;
-          cat.releaseUrl = `https://github.com/${forkRepo}/releases/latest`;
-          cat.downloadUrl = `https://github.com/${forkRepo}/releases/latest/download/agy-monitor.zip`;
-          cat.archiveFallbackUrl = `https://codeload.github.com/${forkRepo}/zip/refs/heads/main`;
-          writeFileSync('pricing-catalog.json', `${JSON.stringify(cat, null, 2)}\n`, 'utf8');
+          // 3. Re-anchor pricing-catalog.json to this Fork (preserving compact upstream formatting)
+          let catText = readFileSync('pricing-catalog.json', 'utf8');
+          catText = catText
+            .replace(/"latestPluginVersion"\s*:\s*"[^"]*"/, `"latestPluginVersion": "${nextVer}"`)
+            .replace(/"releaseUrl"\s*:\s*"[^"]*"/, `"releaseUrl": "https://github.com/${forkRepo}/releases/latest"`)
+            .replace(/"downloadUrl"\s*:\s*"[^"]*"/, `"downloadUrl": "https://github.com/${forkRepo}/releases/latest/download/agy-monitor.zip"`)
+            .replace(/"archiveFallbackUrl"\s*:\s*"[^"]*"/, `"archiveFallbackUrl": "https://codeload.github.com/${forkRepo}/zip/refs/heads/main"`);
+          JSON.parse(catText);
+          writeFileSync('pricing-catalog.json', catText, 'utf8');
 
           // 4. Re-anchor OFFICIAL_GITHUB_REPO in config.mjs & test
           const cfgPath = 'sidecars/panel/backend/config.mjs';
