@@ -22,6 +22,9 @@ import {
 import { uiStore } from '../../store/uiStore.js';
 import { CustomSelect } from '../ui/CustomSelect.js';
 
+// === Fork extensions ===
+import { notifyForkManualRefresh } from '../../store/forkTelemetryActions.js';
+
 const INLINE_UUID_RE =
   /(?<![0-9a-f-])([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi;
 
@@ -163,7 +166,10 @@ export const TopSessionHeader = defineComponent({
         type: 'button',
         className: 'icon-btn',
         'aria-label': t('header.ariaRefresh'),
-        onClick: () => fetchTelemetry({ force: true }),
+        onClick: () => {
+          notifyForkManualRefresh();
+          void fetchTelemetry({ force: true });
+        },
       },
       [createSvgIcon('refresh', { size: 13 })]
     );

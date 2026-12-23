@@ -8937,7 +8937,21 @@ return { extractHostRouteCascadeId, telemetryStore, matchesConsumptionRange, cle
 })();
 
 // --- src/store/forkTelemetryActions.js ---
-const { bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient } = (() => {
+const { onForkManualRefresh, notifyForkManualRefresh, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient } = (() => {
+const manualRefreshListeners = new Set();
+function onForkManualRefresh(listener) {
+if (typeof listener !== 'function') return () => {};
+manualRefreshListeners.add(listener);
+return () => manualRefreshListeners.delete(listener);
+}
+function notifyForkManualRefresh() {
+for (const fn of [...manualRefreshListeners]) {
+try {
+fn();
+} catch {
+}
+}
+}
 async function bindCloudTeam(inviteLink) {
 const res = await callSidecarApi('/api/cloud-team/bind', {
 method: 'POST',
@@ -8997,7 +9011,7 @@ forceRefreshQuota: Boolean(forceRefreshQuota),
 },
 });
 }
-return { bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient };
+return { onForkManualRefresh, notifyForkManualRefresh, bindCloudTeam, unbindCloudTeamClient, setCloudTeamEnabledClient, syncCloudTeamNowClient, fetchCloudTeamStatsClient, fetchAccountScopeSummaryClient };
 })();
 
 // --- src/components/ui/TopLongPillNav.js ---
@@ -20031,7 +20045,10 @@ const refreshBtn = h(
 type: 'button',
 className: 'icon-btn',
 'aria-label': t('header.ariaRefresh'),
-onClick: () => fetchTelemetry({ force: true }),
+onClick: () => {
+notifyForkManualRefresh();
+void fetchTelemetry({ force: true });
+},
 },
 [createSvgIcon('refresh', { size: 13 })]
 );
@@ -21332,7 +21349,7 @@ let accountScopeData = null;
 let accountScopeReqSeq = 0;
 let lastAccountFetchKey = '';
 let lastAccountFetchAtMs = 0;
-let refreshTimer = null;
+let unsubManualRefresh = null;
 const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
 const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
 const accountTierEl = h('span', { className: 'cons-account-tier', hidden: true, text: '' });
@@ -21473,7 +21490,7 @@ patchText(quota5hCol.labelEl, t('cons.acct5hTitle'));
 patchText(quotaWeekCol.labelEl, t('cons.acctWeekTitle'));
 syncUi();
 }
-async function load({ force = false, refreshUserStatus = true } = {}) {
+async function load({ force = false, forceRefreshQuota = false, refreshUserStatus = true } = {}) {
 const st = telemetryStore.getState();
 const range = st.selectedTimeRange || 'today';
 const startMs = range === 'custom' ? Number(st.customStartMs || 0) : 0;
@@ -21481,7 +21498,12 @@ const endMs = range === 'custom' ? Number(st.customEndMs || 0) : 0;
 const rev = Number(st.telemetry?.consumption?.revision || 0);
 const fetchKey = `${range}:${startMs}:${endMs}:${rev}`;
 const nowMs = Date.now();
-if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 5000) {
+if (
+!force &&
+!forceRefreshQuota &&
+fetchKey === lastAccountFetchKey &&
+nowMs - lastAccountFetchAtMs < 5000
+) {
 return;
 }
 lastAccountFetchKey = fetchKey;
@@ -21494,7 +21516,7 @@ startMs,
 endMs,
 activeCascadeId: st.telemetry?.activeConversation?.cascadeId || '',
 refreshUserStatus,
-forceRefreshQuota: Boolean(force),
+forceRefreshQuota: Boolean(forceRefreshQuota),
 });
 if (seq !== accountScopeReqSeq) return;
 if (res && res.ok) {
@@ -21507,13 +21529,14 @@ onStateChanged();
 }
 function setPollingActive(active) {
 if (active) {
-if (refreshTimer) return;
-refreshTimer = setInterval(() => {
-void load({ force: true });
-}, 10_000);
-} else if (refreshTimer) {
-clearInterval(refreshTimer);
-refreshTimer = null;
+if (!unsubManualRefresh) {
+unsubManualRefresh = onForkManualRefresh(() => {
+void load({ force: true, forceRefreshQuota: true });
+});
+}
+} else if (unsubManualRefresh) {
+unsubManualRefresh();
+unsubManualRefresh = null;
 }
 }
 function destroy() {

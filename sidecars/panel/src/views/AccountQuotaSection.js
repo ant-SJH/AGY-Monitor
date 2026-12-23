@@ -8,7 +8,10 @@ import { formatUsd } from '../core/formatters.js';
 import { t } from '../i18n/index.js';
 import { createSvgIcon } from '../icons/SvgIcon.js';
 import { matchesConsumptionRange, telemetryStore } from '../store/telemetryStore.js';
-import { fetchAccountScopeSummaryClient } from '../store/forkTelemetryActions.js';
+import {
+  fetchAccountScopeSummaryClient,
+  onForkManualRefresh,
+} from '../store/forkTelemetryActions.js';
 
 function formatDurationShortMs(ms) {
   const totalMin = Math.max(0, Math.ceil(Number(ms || 0) / 60_000));
@@ -53,7 +56,7 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
   let accountScopeReqSeq = 0;
   let lastAccountFetchKey = '';
   let lastAccountFetchAtMs = 0;
-  let refreshTimer = null;
+  let unsubManualRefresh = null;
 
   const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
   const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
@@ -211,7 +214,7 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
     syncUi();
   }
 
-  async function load({ force = false, refreshUserStatus = true } = {}) {
+  async function load({ force = false, forceRefreshQuota = false, refreshUserStatus = true } = {}) {
     const st = telemetryStore.getState();
     const range = st.selectedTimeRange || 'today';
     const startMs = range === 'custom' ? Number(st.customStartMs || 0) : 0;
@@ -219,7 +222,12 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
     const rev = Number(st.telemetry?.consumption?.revision || 0);
     const fetchKey = `${range}:${startMs}:${endMs}:${rev}`;
     const nowMs = Date.now();
-    if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 5000) {
+    if (
+      !force &&
+      !forceRefreshQuota &&
+      fetchKey === lastAccountFetchKey &&
+      nowMs - lastAccountFetchAtMs < 5000
+    ) {
       return;
     }
     lastAccountFetchKey = fetchKey;
@@ -232,7 +240,7 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
         endMs,
         activeCascadeId: st.telemetry?.activeConversation?.cascadeId || '',
         refreshUserStatus,
-        forceRefreshQuota: Boolean(force),
+        forceRefreshQuota: Boolean(forceRefreshQuota),
       });
       if (seq !== accountScopeReqSeq) return;
       if (res && res.ok) {
@@ -247,13 +255,14 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
 
   function setPollingActive(active) {
     if (active) {
-      if (refreshTimer) return;
-      refreshTimer = setInterval(() => {
-        void load({ force: true });
-      }, 10_000);
-    } else if (refreshTimer) {
-      clearInterval(refreshTimer);
-      refreshTimer = null;
+      if (!unsubManualRefresh) {
+        unsubManualRefresh = onForkManualRefresh(() => {
+          void load({ force: true, forceRefreshQuota: true });
+        });
+      }
+    } else if (unsubManualRefresh) {
+      unsubManualRefresh();
+      unsubManualRefresh = null;
     }
   }
 

@@ -29,6 +29,8 @@ const CYCLE_START_SKEW_MS = 15_000;
 const MAX_STEP_DURATION_MS = 15 * 60_000;
 const STEP_OWNER_RETENTION_MS = 45 * 86_400_000;
 const OBSERVE_STEPS_THROTTLE_MS = 2_500;
+const AUTO_FORCE_QUOTA_INTERVAL_MS = 5 * 60_000;
+const QUOTA_LOCAL_CACHE_TTL_MS = 10_000;
 const MIN_FRACTION_FOR_EST = 0.005;
 const MIN_SANE_5H_USD = 0.5;
 const MAX_SANE_5H_USD = 10_000;
@@ -52,9 +54,10 @@ let runtimeAccountSnapshot = {
   gemini5hFallback: null,
 };
 
-/** @type {{ observedAtMs: number, fiveHour: { remainingFraction: number, resetTimeMs: number } | null, weekly: { remainingFraction: number, resetTimeMs: number } | null }} */
+/** @type {{ observedAtMs: number, lastForceRefreshAtMs: number, fiveHour: { remainingFraction: number, resetTimeMs: number } | null, weekly: { remainingFraction: number, resetTimeMs: number } | null }} */
 let runtimeQuotaSummarySnapshot = {
   observedAtMs: 0,
+  lastForceRefreshAtMs: 0,
   fiveHour: null,
   weekly: null,
 };
@@ -82,6 +85,7 @@ export function setCurrentAccountScopePathForTest(filePath) {
   };
   runtimeQuotaSummarySnapshot = {
     observedAtMs: 0,
+    lastForceRefreshAtMs: 0,
     fiveHour: null,
     weekly: null,
   };
@@ -344,11 +348,16 @@ export function extractGeminiBucketsFromQuotaSummary(rawSummary, nowMs = Date.no
   return { fiveHour, weekly };
 }
 
-export function observeCurrentAccountQuotaSummary(rawSummary, nowMs = Date.now()) {
+export function observeCurrentAccountQuotaSummary(
+  rawSummary,
+  nowMs = Date.now(),
+  { forced = false } = {}
+) {
   const parsed = extractGeminiBucketsFromQuotaSummary(rawSummary, nowMs);
   if (parsed.fiveHour || parsed.weekly) {
     runtimeQuotaSummarySnapshot = {
       observedAtMs: nowMs,
+      lastForceRefreshAtMs: forced ? nowMs : runtimeQuotaSummarySnapshot.lastForceRefreshAtMs || 0,
       fiveHour: parsed.fiveHour,
       weekly: parsed.weekly,
     };
@@ -382,7 +391,12 @@ export function observeCurrentAccountUserStatus(userStatus) {
     gemini5hFallback,
   };
   if (emailChanged) {
-    runtimeQuotaSummarySnapshot = { observedAtMs: 0, fiveHour: null, weekly: null };
+    runtimeQuotaSummarySnapshot = {
+      observedAtMs: 0,
+      lastForceRefreshAtMs: 0,
+      fiveHour: null,
+      weekly: null,
+    };
   }
 
   if (lsRuntimeEndpoint?.addr === 'test.invalid' && !customScopeStateFile) {
@@ -696,9 +710,17 @@ export async function getCurrentAccountScopeSummary({
     }
   }
 
-  const quotaTtlMs = forceRefreshQuota ? 0 : 5_000;
+  const manualForce = Boolean(forceRefreshQuota);
+  const autoForceDue =
+    !manualForce &&
+    Boolean(runtimeQuotaSummarySnapshot.observedAtMs) &&
+    nowMs - (runtimeQuotaSummarySnapshot.lastForceRefreshAtMs || runtimeQuotaSummarySnapshot.observedAtMs) >=
+      AUTO_FORCE_QUOTA_INTERVAL_MS;
+  const shouldForceUpstream = manualForce || autoForceDue;
+  const quotaTtlMs = shouldForceUpstream ? 0 : QUOTA_LOCAL_CACHE_TTL_MS;
+
   if (quotaSummaryOverride) {
-    observeCurrentAccountQuotaSummary(quotaSummaryOverride, nowMs);
+    observeCurrentAccountQuotaSummary(quotaSummaryOverride, nowMs, { forced: shouldForceUpstream });
   } else if (
     refreshUserStatus &&
     lsRuntimeEndpoint?.addr !== 'test.invalid' &&
@@ -706,9 +728,13 @@ export async function getCurrentAccountScopeSummary({
       nowMs - runtimeQuotaSummarySnapshot.observedAtMs >= quotaTtlMs)
   ) {
     try {
-      const qData = await callLsRpc('RetrieveUserQuotaSummary', { forceRefresh: Boolean(forceRefreshQuota) }, 3500);
+      const qData = await callLsRpc(
+        'RetrieveUserQuotaSummary',
+        { forceRefresh: shouldForceUpstream },
+        shouldForceUpstream ? 6000 : 3500
+      );
       if (qData) {
-        observeCurrentAccountQuotaSummary(qData, nowMs);
+        observeCurrentAccountQuotaSummary(qData, nowMs, { forced: shouldForceUpstream });
       }
     } catch {
       // Fall back to GetUserStatus 5H snapshot if summary RPC unavailable

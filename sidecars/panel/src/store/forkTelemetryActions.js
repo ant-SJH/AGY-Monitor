@@ -6,6 +6,24 @@
 import { callSidecarApi } from '../core/httpClient.js';
 import { fetchTelemetry } from './telemetryStore.js';
 
+const manualRefreshListeners = new Set();
+
+export function onForkManualRefresh(listener) {
+  if (typeof listener !== 'function') return () => {};
+  manualRefreshListeners.add(listener);
+  return () => manualRefreshListeners.delete(listener);
+}
+
+export function notifyForkManualRefresh() {
+  for (const fn of [...manualRefreshListeners]) {
+    try {
+      fn();
+    } catch {
+      // Ignore listener failure
+    }
+  }
+}
+
 export async function bindCloudTeam(inviteLink) {
   const res = await callSidecarApi('/api/cloud-team/bind', {
     method: 'POST',
