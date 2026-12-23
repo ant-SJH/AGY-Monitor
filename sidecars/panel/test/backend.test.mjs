@@ -769,7 +769,7 @@ test('supports Gemini 4 Carbon pricing/pool and resolves all newly added languag
   // Step 5: Carbon High -> 100 tok * $10/1M = $0.001
   // Total = 0.75 + 4.00 + 3.10 + 12.20 + 2.85 + 0.001 = $22.901 -> $22.90
   assert.equal(p.activeConversation.sessionCostUsd, 22.9);
-  assert.equal(p.activeConversation.activeModelShort, 'carbon-4-high');
+  assert.equal(p.activeConversation.activeModelShort, 'carbon-high');
   assert.equal(p.quotas, undefined);
   assert.equal(p.account, undefined);
 });
@@ -2029,7 +2029,7 @@ test('Antigravity CLI annotations.pbtxt + SQLite reader recovers title, TTFT, an
     );
     const parsed = JSON.parse(rawOut);
     assert.equal(parsed.title, 'Greeting and Hello');
-    assert.equal(parsed.modelLabel, 'Gemini 4 Hydrogen (Medium)');
+    assert.equal(parsed.modelLabel, 'Gemini Hydrogen (Medium)');
     assert.equal(parsed.tokPerSec, null);
     assert.equal(parsed.step.selectedSpeedReason, 'held_burst');
     assert.ok(Math.abs(parsed.ttftSec - 3.2766) < 0.01);
@@ -2111,11 +2111,23 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
   assert.equal(migratedStack.object.statusLine.stack_with_default, false);
 
   assert.deepEqual({ ...h.parseCliModelAndEffort('Gemini 4 Hydrogen (Medium)', 'medium') }, {
-    modelName: 'Gemini 4 Hydrogen',
+    modelName: 'Gemini Hydrogen',
     effort: 'medium',
   });
   assert.deepEqual({ ...h.parseCliModelAndEffort('Gemini 4 Hydrogen (High)', '') }, {
-    modelName: 'Gemini 4 Hydrogen',
+    modelName: 'Gemini Hydrogen',
+    effort: 'high',
+  });
+  assert.deepEqual({ ...h.parseCliModelAndEffort('Gemini Neon Extra High', 'EFFORT_EXTRA_HIGH') }, {
+    modelName: 'Gemini Neon',
+    effort: 'xhigh',
+  });
+  assert.deepEqual({ ...h.parseCliModelAndEffort('Gemini Carbon Medium') }, {
+    modelName: 'Gemini Carbon',
+    effort: 'medium',
+  });
+  assert.deepEqual({ ...h.parseCliModelAndEffort('Orchestrator Gemini Neon High', 'high') }, {
+    modelName: 'Orchestrator Gemini Neon',
     effort: 'high',
   });
 
@@ -2190,7 +2202,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
     plainBar120.includes('● 2 运行中   5.6s | 22.0 t/s |  上下文  2% '),
     'Keeps compact pill gauges with right-aligned percentage and full chrome in 120 columns'
   );
-  assert.ok(plainBar120.endsWith('  auto · Gemini 4 Hydrogen · medium'), 'Renders deduplicated mode · model · effort on the right');
+  assert.ok(plainBar120.endsWith('  auto · Gemini Hydrogen · medium'), 'Renders deduplicated mode · model · effort on the right');
   assert.equal(h.cliDisplayWidth(inlineBar120), 119, 'Fits cleanly within terminalWidth - 1 without wrapping');
 
   // Compact 108-column terminal still fits full 3-column chrome AND pill gauges cleanly
@@ -2220,7 +2232,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
     plainBar108.includes('● 2 运行中   5.6s | 22.0 t/s |  上下文  2% '),
     'Fits compact pill gauges and full chrome even at 108 columns'
   );
-  assert.ok(plainBar108.endsWith('  auto · Gemini 4 Hydrogen · medium'), 'Keeps full right chrome at 108 columns');
+  assert.ok(plainBar108.endsWith('  auto · Gemini Hydrogen · medium'), 'Keeps full right chrome at 108 columns');
   assert.equal(h.cliDisplayWidth(inlineBar108), 107, '108-col bar fits cleanly within terminalWidth - 1');
 
   // Narrow 80-column terminal gracefully compacts without wrapping
@@ -2427,7 +2439,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
     const plainFullLine = fullLineOut.replace(/\x1b\[[0-9;]*m/g, '');
     assert.ok(plainFullLine.startsWith('? for shortcuts  '));
     assert.ok(plainFullLine.includes('● 1 运行中   1.8s | 46.5 t/s |  上下文  2% '));
-    assert.ok(plainFullLine.endsWith('  auto · Gemini 4 Hydrogen · medium'));
+    assert.ok(plainFullLine.endsWith('  auto · Gemini Hydrogen · medium'));
     assert.equal(h.cliDisplayWidth(fullLineOut), 129);
 
     if (process.platform === 'win32') {
@@ -3684,7 +3696,7 @@ test('CLI statusLine supports --style pill|bar|compact switching, flag persisten
     cycleMode: 'auto',
     nowMs,
   });
-  assert.equal(jsonSnap.model.displayName, 'Gemini 4 Neon');
+  assert.equal(jsonSnap.model.displayName, 'Gemini Neon');
   assert.equal(jsonSnap.model.effort, 'xhigh');
   assert.equal(jsonSnap.speed.tps, 52.3);
   assert.equal(jsonSnap.context.usedPct, 42);

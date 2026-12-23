@@ -2,6 +2,24 @@
 
 All notable changes to **AGY Monitor** are documented in this file.
 
+## [1.3.10] - 2026-12
+
+### 更新内容
+
+- 适配新版 Gemini 模型命名并补齐定价目录：为 `Gemini Neon / Carbon / Argon / Hydrogen / Helium / Helix` 补全无 `4` 键名（含 `gemini-carbon-*`、`gemini-argon-*` 及其历史费率阶段与部署别名），统一前后端模型标签、短名、编排器标注与历史用量归并，并在运行时加载与上游价格同步工作流中自动保持新旧键双向对齐。
+- 优化思考强度展示格式：简洁模式下保留模型本体连字符，思考强度改用空格分隔（如 `neon high`、`3.8-flash high`、`opus-5.5 xhigh`）；完整模式下原始上游 ID 已含档位时原样保留，未含档位时以空格补显（如 `gemini-neon high`、`gemini-3.8-flash-n high`），悬停提示保留原始上游 ID，同时统一新旧及空格/连字符格式的颜色映射。
+- 修复编排器与多档位解析边界：修复不透明 `gemini-pro-orchestrator` 与历史占位符的计价优先级，支持空格分隔的模型与档位名称（如 `Gemini Neon Extra High`、`Orchestrator Gemini Neon High`），CLI `statusLine` 避免重复展示思考强度，步骤表模型筛选与列宽测算同步统一。
+- 完善文档视觉展示：为中英文 README 补充深色模式预览图与透明背景图标，并同步更新设置页及文档中的模型名称示例。
+
+### What's Changed
+
+- Adopt updated Gemini model naming and expand pricing catalog coverage: add non-`4` catalog entries for `Gemini Neon / Carbon / Argon / Hydrogen / Helium / Helix` (including `gemini-carbon-*` and `gemini-argon-*` with historical rate phases and deployment aliases), unify model labels, short names, orchestrator annotations, and historical usage aggregation across frontend and backend, and maintain bidirectional alias parity in runtime catalog loading and upstream pricing sync.
+- Refine thinking-effort display formatting: keep hyphens inside model names while separating trailing thinking effort with a space in short mode (e.g. `neon high`, `3.8-flash high`, `opus-5.5 xhigh`); in full mode, preserve raw upstream IDs that already include a tier verbatim and append space-separated effort only when absent (e.g. `gemini-neon high`, `gemini-3.8-flash-n high`) with raw IDs in tooltips, keeping deterministic model colors consistent across formats.
+- Fix orchestrator pricing and effort-parsing edge cases: resolve pricing priority for opaque `gemini-pro-orchestrator` routes and legacy placeholders, parse space-separated model and effort labels (e.g. `Gemini Neon Extra High`, `Orchestrator Gemini Neon High`), prevent duplicate effort display in CLI `statusLine`, and align step-table model filtering and width measurement.
+- Polish documentation assets: add dark-mode preview screenshots and a transparent icon to the English and Chinese READMEs, and update model name examples across settings and documentation.
+
+[Full Changelog](https://github.com/infinitex233/AGY-Monitor/compare/v1.3.9...v1.3.10)
+
 ## [1.3.9] - 2026-12
 
 ### 更新内容

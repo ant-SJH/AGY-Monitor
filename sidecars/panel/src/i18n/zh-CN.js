@@ -411,8 +411,8 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
 
   // Model display and maintenance
   'settings.oth.modelFormat': '模型名称',
-  'settings.oth.modelShort': '简洁 (如 4-neon-high)',
-  'settings.oth.modelUpstream': '完整 (如 gemini-4-neon-high)',
+  'settings.oth.modelShort': '简洁 (如 neon high)',
+  'settings.oth.modelUpstream': '完整 (如 gemini-neon high)',
   'settings.oth.cacheLabel': '缓存与重置',
   'settings.oth.rebuildBtn': '重建缓存',
   'settings.oth.rebuildingBtn': '重建中…',

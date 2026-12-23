@@ -62,7 +62,7 @@ test('Perceptual model colors are stable across list orders and model display in
     sourceLabels: ['Gemini 4 Carbon (Low)'],
     label: 'Gemini 4 Carbon (Low)',
   };
-  assert.equal(getCanonicalModelColorSeed(appMergedCarbon), '4-carbon');
+  assert.equal(getCanonicalModelColorSeed(appMergedCarbon), 'carbon');
   const singleModeModels = mergeModelsByDisplayName(
     [
       {
@@ -75,13 +75,15 @@ test('Perceptual model colors are stable across list orders and model display in
     ],
     { modelDisplayMode: 'upstream', showUpstreamModel: true }
   );
-  assert.equal(singleModeModels[0].displayText, '4-carbon-low');
+  assert.equal(singleModeModels[0].displayText, '4-carbon low');
 
   // Arbitrary future models work without hardcoding
   const future = resolveDeterministicModelColor('Gemini 9 Krypton (Ultra)');
   assert.match(future, /^hsl\(\d+\s+\d+%\s+\d+%\)$/);
   assert.equal(future, resolveDeterministicModelColor('  gemini 9   krypton (ultra) '));
   assert.equal(resolveDeterministicModelColor(cliMergedCarbon), resolveDeterministicModelColor(cliMergedCarbon.label));
+  assert.equal(resolveDeterministicModelColor('Gemini 4 Carbon'), resolveDeterministicModelColor('Gemini Carbon'));
+  assert.equal(resolveDeterministicModelColor(appMergedCarbon), resolveDeterministicModelColor('carbon'));
   assert.equal(resolveDeterministicModelColor(appMergedCarbon), resolveDeterministicModelColor('4-carbon'));
 });
 

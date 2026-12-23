@@ -7,6 +7,7 @@
  */
 
 import { isDeepStrictEqual } from 'node:util';
+import { stripShortEffortSuffix } from '../shared/model-name-normalization.mjs';
 import { decodeWorkspaceFileUriToPath } from '../shared/workspace-uri.mjs';
 import {
   MEASUREMENT_VERSION,
@@ -249,6 +250,7 @@ function accumulateStepIntoModelMap(perModelStats, st, mInfo, stepCost) {
     perModelStats.set(modelGroupKey, {
       label: modelGroupKey,
       shortName: mInfo.shortName,
+      shortNameMixed: false,
       fallbackModelId:
         mInfo.modelId && mInfo.modelId !== 'unknown'
           ? formatUpstreamModelId(mInfo.modelId, mInfo)
@@ -274,6 +276,10 @@ function accumulateStepIntoModelMap(perModelStats, st, mInfo, stepCost) {
     });
   }
   const agg = perModelStats.get(modelGroupKey);
+  if (mInfo.shortName && agg.shortName && mInfo.shortName !== agg.shortName) {
+    agg.shortNameMixed = true;
+    agg.shortName = stripShortEffortSuffix(agg.shortName);
+  }
   if (st.responseModel) {
     const formattedResp = formatUpstreamModelId(st.responseModel, mInfo);
     agg.upstreamModelCounts.set(
@@ -343,6 +349,7 @@ function finalizeModelBreakdownMap(perModelStats) {
         speedAccumulator,
         upstreamModelCounts,
         fallbackModelId,
+        shortNameMixed: _shortNameMixed,
         ttftSumSec,
         ttftSampleCount,
         anomalySteps,
@@ -888,6 +895,7 @@ function buildUsageTrendSeries(
           bModel = {
             label: modelGroupKey,
             shortName: mInfo.shortName,
+            shortNameMixed: false,
             fallbackModelId:
               mInfo.modelId && mInfo.modelId !== 'unknown'
                 ? formatUpstreamModelId(mInfo.modelId, mInfo)
@@ -905,6 +913,9 @@ function buildUsageTrendSeries(
             unpricedCalls: 0,
           };
           bucket.perModelStats.set(modelGroupKey, bModel);
+        } else if (mInfo.shortName && bModel.shortName && mInfo.shortName !== bModel.shortName) {
+          bModel.shortNameMixed = true;
+          bModel.shortName = stripShortEffortSuffix(bModel.shortName);
         }
         if (item.responseModel) {
           const formattedResp = formatUpstreamModelId(item.responseModel, mInfo);
@@ -929,7 +940,7 @@ function buildUsageTrendSeries(
       if (b.perModelStats) {
         b.models = Array.from(b.perModelStats.values())
           .sort((a, c) => c.totalTokens - a.totalTokens || c.calls - a.calls)
-          .map(({ upstreamModelCounts, fallbackModelId, ...m }) => {
+          .map(({ upstreamModelCounts, fallbackModelId, shortNameMixed: _shortNameMixed, ...m }) => {
             const sortedUpstream = Array.from(upstreamModelCounts.entries())
               .sort((a, c) => c[1] - a[1])
               .map(([name]) => name);

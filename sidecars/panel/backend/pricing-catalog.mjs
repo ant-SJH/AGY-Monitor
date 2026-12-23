@@ -11,6 +11,12 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  getGeminiElementSiblingCatalogKey,
+  normalizeGeminiElementCatalogModelId,
+  normalizeGeminiElementLabel,
+  normalizeGeminiElementShortName,
+} from '../shared/model-name-normalization.mjs';
 import { parseIsoMs } from '../trajectory-metrics.mjs';
 import {
   DEFAULT_ARCHIVE_FALLBACK_URL,
@@ -373,11 +379,28 @@ export function sanitizeCatalogPayload(raw) {
         output: v.output,
         ...(imageOutput !== null ? { imageOutput } : {}),
         ...(longContext !== null ? { longContext } : {}),
-        short: String(v.short).trim(),
+        short: normalizeGeminiElementShortName(String(v.short).trim()),
         family: normalizeModelFamily(v.family),
         ...(phases ? { phases } : {}),
       };
       validPricingCount++;
+    }
+    // 逐层双向补齐六个 Gemini 元素代号的带 4 / 无 4 别名，防止云端只更新其中一侧导致本地另一侧残留旧单价
+    for (const [key, entry] of Object.entries(pricing)) {
+      const siblingKey = getGeminiElementSiblingCatalogKey(key);
+      if (!siblingKey || Object.prototype.hasOwnProperty.call(pricing, siblingKey)) continue;
+      pricing[siblingKey] = {
+        ...entry,
+        ...(entry.longContext ? { longContext: { ...entry.longContext } } : {}),
+        ...(Array.isArray(entry.phases)
+          ? {
+              phases: entry.phases.map((ph) => ({
+                ...ph,
+                ...(ph.longContext ? { longContext: { ...ph.longContext } } : {}),
+              })),
+            }
+          : {}),
+      };
     }
   }
 
@@ -388,8 +411,8 @@ export function sanitizeCatalogPayload(raw) {
       const key = String(k || '').trim();
       if (!key || !isValidPlaceholderEntry(v)) continue;
       placeholders[key] = {
-        modelId: String(v.modelId).trim(),
-        label: String(v.label).trim(),
+        modelId: normalizeGeminiElementCatalogModelId(String(v.modelId).trim()),
+        label: normalizeGeminiElementLabel(String(v.label).trim()),
       };
       validPlaceholderCount++;
     }

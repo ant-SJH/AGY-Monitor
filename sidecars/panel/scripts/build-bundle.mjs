@@ -596,6 +596,7 @@ export function buildBundle(panelDir = PANEL_DIR) {
       .join('\n\n') + '\n';
 
   const jsOrder = [
+    'shared/model-name-normalization.mjs',
     'shared/settings-normalization.mjs',
     'shared/telemetry-display-rules.mjs',
     'shared/window-bridge-protocol.mjs',
