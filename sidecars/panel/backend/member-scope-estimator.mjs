@@ -676,13 +676,15 @@ export async function getCurrentAccountScopeSummary({
   cacheStore = null,
   resolveStepModel = null,
   refreshUserStatus = true,
+  forceRefreshQuota = false,
   quotaSummaryOverride = null,
   nowMs = Date.now(),
 } = {}) {
+  const userStatusTtlMs = forceRefreshQuota ? 0 : 15_000;
   if (
     refreshUserStatus &&
     lsRuntimeEndpoint?.addr !== 'test.invalid' &&
-    (!runtimeAccountSnapshot.emailRaw || nowMs - runtimeAccountSnapshot.observedAtMs > 20_000)
+    (!runtimeAccountSnapshot.emailRaw || nowMs - runtimeAccountSnapshot.observedAtMs >= userStatusTtlMs)
   ) {
     try {
       const data = await callLsRpc('GetUserStatus', {}, 3500);
@@ -694,16 +696,17 @@ export async function getCurrentAccountScopeSummary({
     }
   }
 
+  const quotaTtlMs = forceRefreshQuota ? 0 : 5_000;
   if (quotaSummaryOverride) {
     observeCurrentAccountQuotaSummary(quotaSummaryOverride, nowMs);
   } else if (
     refreshUserStatus &&
     lsRuntimeEndpoint?.addr !== 'test.invalid' &&
     (!runtimeQuotaSummarySnapshot.observedAtMs ||
-      nowMs - runtimeQuotaSummarySnapshot.observedAtMs > 20_000)
+      nowMs - runtimeQuotaSummarySnapshot.observedAtMs >= quotaTtlMs)
   ) {
     try {
-      const qData = await callLsRpc('RetrieveUserQuotaSummary', {}, 3500);
+      const qData = await callLsRpc('RetrieveUserQuotaSummary', { forceRefresh: Boolean(forceRefreshQuota) }, 3500);
       if (qData) {
         observeCurrentAccountQuotaSummary(qData, nowMs);
       }

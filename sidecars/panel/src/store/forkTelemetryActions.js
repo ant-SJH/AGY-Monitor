@@ -56,6 +56,7 @@ export async function fetchAccountScopeSummaryClient({
   endMs = 0,
   activeCascadeId = '',
   refreshUserStatus = true,
+  forceRefreshQuota = false,
 } = {}) {
   return callSidecarApi('/api/account-scope/summary', {
     method: 'POST',
@@ -65,6 +66,7 @@ export async function fetchAccountScopeSummaryClient({
       endMs: Number(endMs || 0) || 0,
       activeCascadeId: String(activeCascadeId || ''),
       refreshUserStatus: refreshUserStatus !== false,
+      forceRefreshQuota: Boolean(forceRefreshQuota),
     },
   });
 }

@@ -53,6 +53,7 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
   let accountScopeReqSeq = 0;
   let lastAccountFetchKey = '';
   let lastAccountFetchAtMs = 0;
+  let refreshTimer = null;
 
   const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
   const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
@@ -218,7 +219,7 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
     const rev = Number(st.telemetry?.consumption?.revision || 0);
     const fetchKey = `${range}:${startMs}:${endMs}:${rev}`;
     const nowMs = Date.now();
-    if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 4000) {
+    if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 5000) {
       return;
     }
     lastAccountFetchKey = fetchKey;
@@ -231,6 +232,7 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
         endMs,
         activeCascadeId: st.telemetry?.activeConversation?.cascadeId || '',
         refreshUserStatus,
+        forceRefreshQuota: Boolean(force),
       });
       if (seq !== accountScopeReqSeq) return;
       if (res && res.ok) {
@@ -241,6 +243,22 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
     } catch {
       // Silently degrade to all-local stats when endpoint is unavailable (e.g. unit tests)
     }
+  }
+
+  function setPollingActive(active) {
+    if (active) {
+      if (refreshTimer) return;
+      refreshTimer = setInterval(() => {
+        void load({ force: true });
+      }, 10_000);
+    } else if (refreshTimer) {
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+  }
+
+  function destroy() {
+    setPollingActive(false);
   }
 
   function resolveExportTelemetry(telemetry, selectedTimeRange, customStartMs, customEndMs) {
@@ -292,6 +310,8 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
     syncUi,
     refreshLocale,
     load,
+    setPollingActive,
+    destroy,
     resolveExportTelemetry,
     resolveEffectiveSlice,
   };

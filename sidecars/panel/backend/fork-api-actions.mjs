@@ -73,6 +73,7 @@ export async function dispatchForkBridgeApiRequest(action, data, buildTelemetryP
         endMs: Number(data?.endMs || 0) || 0,
         activeCascadeId: String(data?.activeCascadeId || ''),
         refreshUserStatus: data?.refreshUserStatus !== false,
+        forceRefreshQuota: Boolean(data?.forceRefreshQuota),
       });
       return jsonNoStore(out.ok ? 200 : 500, out);
     }

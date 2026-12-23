@@ -902,6 +902,7 @@ export const ConsumptionView = defineComponent({
       (activeView) => {
         if (activeView !== 'consumption') {
           prefetchedOnCurrentVisit = false;
+          accountQuota.setPollingActive(false);
           return;
         }
         if (isDirty) {
@@ -910,6 +911,7 @@ export const ConsumptionView = defineComponent({
             renderConsumptionData(latestSlice);
           }
         }
+        accountQuota.setPollingActive(true);
         void accountQuota.load({ force: true });
         if (!prefetchedOnCurrentVisit && Number(latestSlice?.consumption?.revision || 0) > 0) {
           prefetchedOnCurrentVisit = true;
@@ -919,6 +921,7 @@ export const ConsumptionView = defineComponent({
     );
 
     if (getVisibleMonitorView() === 'consumption') {
+      accountQuota.setPollingActive(true);
       void accountQuota.load({ force: true });
     }
 
@@ -971,6 +974,7 @@ export const ConsumptionView = defineComponent({
       unsub();
       unsubView();
       unsubI18n();
+      accountQuota.destroy();
       consExportMenu.destroy();
       heatmapModeSwitch.destroy();
       trendChart.destroy?.();

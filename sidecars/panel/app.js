@@ -8983,6 +8983,7 @@ startMs = 0,
 endMs = 0,
 activeCascadeId = '',
 refreshUserStatus = true,
+forceRefreshQuota = false,
 } = {}) {
 return callSidecarApi('/api/account-scope/summary', {
 method: 'POST',
@@ -8992,6 +8993,7 @@ startMs: Number(startMs || 0) || 0,
 endMs: Number(endMs || 0) || 0,
 activeCascadeId: String(activeCascadeId || ''),
 refreshUserStatus: refreshUserStatus !== false,
+forceRefreshQuota: Boolean(forceRefreshQuota),
 },
 });
 }
@@ -21330,6 +21332,7 @@ let accountScopeData = null;
 let accountScopeReqSeq = 0;
 let lastAccountFetchKey = '';
 let lastAccountFetchAtMs = 0;
+let refreshTimer = null;
 const accountDotEl = h('span', { className: 'cons-account-dot', 'aria-hidden': 'true' });
 const accountEmailEl = h('span', { className: 'cons-account-email text-mono', text: '' });
 const accountTierEl = h('span', { className: 'cons-account-tier', hidden: true, text: '' });
@@ -21478,7 +21481,7 @@ const endMs = range === 'custom' ? Number(st.customEndMs || 0) : 0;
 const rev = Number(st.telemetry?.consumption?.revision || 0);
 const fetchKey = `${range}:${startMs}:${endMs}:${rev}`;
 const nowMs = Date.now();
-if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 4000) {
+if (!force && fetchKey === lastAccountFetchKey && nowMs - lastAccountFetchAtMs < 5000) {
 return;
 }
 lastAccountFetchKey = fetchKey;
@@ -21491,6 +21494,7 @@ startMs,
 endMs,
 activeCascadeId: st.telemetry?.activeConversation?.cascadeId || '',
 refreshUserStatus,
+forceRefreshQuota: Boolean(force),
 });
 if (seq !== accountScopeReqSeq) return;
 if (res && res.ok) {
@@ -21500,6 +21504,20 @@ onStateChanged();
 }
 } catch {
 }
+}
+function setPollingActive(active) {
+if (active) {
+if (refreshTimer) return;
+refreshTimer = setInterval(() => {
+void load({ force: true });
+}, 10_000);
+} else if (refreshTimer) {
+clearInterval(refreshTimer);
+refreshTimer = null;
+}
+}
+function destroy() {
+setPollingActive(false);
 }
 function resolveExportTelemetry(telemetry, selectedTimeRange, customStartMs, customEndMs) {
 if (
@@ -21548,6 +21566,8 @@ panelEl,
 syncUi,
 refreshLocale,
 load,
+setPollingActive,
+destroy,
 resolveExportTelemetry,
 resolveEffectiveSlice,
 };
@@ -22329,6 +22349,7 @@ getVisibleMonitorView,
 (activeView) => {
 if (activeView !== 'consumption') {
 prefetchedOnCurrentVisit = false;
+accountQuota.setPollingActive(false);
 return;
 }
 if (isDirty) {
@@ -22337,6 +22358,7 @@ if (latestSlice) {
 renderConsumptionData(latestSlice);
 }
 }
+accountQuota.setPollingActive(true);
 void accountQuota.load({ force: true });
 if (!prefetchedOnCurrentVisit && Number(latestSlice?.consumption?.revision || 0) > 0) {
 prefetchedOnCurrentVisit = true;
@@ -22345,6 +22367,7 @@ void prefetchConsumptionPresets();
 }
 );
 if (getVisibleMonitorView() === 'consumption') {
+accountQuota.setPollingActive(true);
 void accountQuota.load({ force: true });
 }
 function syncStaticLocaleLabels() {
@@ -22394,6 +22417,7 @@ scrollInner.removeEventListener('scroll', clearTrendHover);
 unsub();
 unsubView();
 unsubI18n();
+accountQuota.destroy();
 consExportMenu.destroy();
 heatmapModeSwitch.destroy();
 trendChart.destroy?.();
