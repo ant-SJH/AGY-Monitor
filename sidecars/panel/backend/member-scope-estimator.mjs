@@ -31,6 +31,8 @@ const STEP_OWNER_RETENTION_MS = 45 * 86_400_000;
 const OBSERVE_STEPS_THROTTLE_MS = 2_500;
 const AUTO_FORCE_QUOTA_INTERVAL_MS = 5 * 60_000;
 const QUOTA_LOCAL_CACHE_TTL_MS = 10_000;
+const RESET_REBOUND_THRESHOLD = 0.02;
+const RESET_EXPIRY_GRACE_MS = 3_000;
 const MIN_FRACTION_FOR_EST = 0.005;
 const MIN_SANE_5H_USD = 0.5;
 const MAX_SANE_5H_USD = 10_000;
@@ -573,9 +575,27 @@ function clampSaneUsd(v, minUsd, maxUsd) {
   return roundMoney(v);
 }
 
+function sumGeminiStepsSince(geminiSteps, startMs, nowMs, skewMs = CYCLE_START_SKEW_MS) {
+  let usedUsd = 0;
+  let usedTokens = 0;
+  let calls = 0;
+  for (const s of geminiSteps) {
+    const billingMs = Number.isFinite(s.endMs) && s.endMs >= s.tMs ? s.endMs : s.tMs;
+    if (billingMs >= startMs - skewMs && s.tMs <= nowMs + 60_000) {
+      usedUsd += s.costUsd;
+      usedTokens += s.tokens;
+      calls += 1;
+    }
+  }
+  return { usedUsd, usedTokens, calls };
+}
+
 /**
  * 统一的单周期（5H 或 周）Gemini 额度推算器：
- * 严格只使用当前周期 `[cycleStartMs, nowMs]` 内的 Gemini 消耗，绝不混入上一周期数据。
+ * 1. 严格只使用当前周期 `[effectiveStartMs, nowMs]` 内的 Gemini 消耗，绝不混入上一周期数据；
+ * 2. 自动感知 Google 周期内提前清零/补额（例如 resetTime 不变但 remainingFraction 明显回升，
+ *    或连续观测中剩余比例突然反弹），自动把统计起点切到重置时刻并重锚基线，避免旧消耗污染本轮估算；
+ * 3. 当 `resetTime` 已过期或 `remainingFraction === 1` 且无 `resetTime`（全新满额空桶）时归零为 0 消耗。
  */
 function computeGeminiCycleEstimate({
   windowKey,
@@ -595,53 +615,114 @@ function computeGeminiCycleEstimate({
   const usedFraction = Math.max(0, Math.min(1, 1 - remainingFraction));
   const resetTimeMs = Number(bucket.resetTimeMs || 0);
   const msUntilReset = resetTimeMs > nowMs ? resetTimeMs - nowMs : 0;
-  const cycleStartMs =
-    resetTimeMs > nowMs ? resetTimeMs - cycleDurationMs : nowMs - cycleDurationMs;
+  const resetExpired = resetTimeMs > 0 && resetTimeMs <= nowMs;
+  const isFreshFullBucket = resetTimeMs === 0 && remainingFraction >= 0.9999;
 
-  // Strictly sum ONLY Gemini steps billed inside [cycleStartMs, nowMs] (previous cycle excluded).
-  // Use step completion time (createdAtMs + totalDurationSec) plus a small clock-skew grace so the
-  // very first request that opened the 5H/weekly quota bucket on Google's server is never dropped.
-  let cycleUsedUsd = 0;
-  let cycleUsedTokens = 0;
-  let cycleCalls = 0;
-  for (const s of geminiSteps) {
-    const billingMs = Number.isFinite(s.endMs) && s.endMs >= s.tMs ? s.endMs : s.tMs;
-    if (billingMs >= cycleStartMs - CYCLE_START_SKEW_MS && s.tMs <= nowMs + 60_000) {
-      cycleUsedUsd += s.costUsd;
-      cycleUsedTokens += s.tokens;
-      cycleCalls += 1;
-    }
-  }
+  const nominalCycleStartMs =
+    resetTimeMs > nowMs
+      ? resetTimeMs - cycleDurationMs
+      : resetExpired
+        ? resetTimeMs
+        : nowMs;
 
   const resetBucketMs = resetTimeMs > 0 ? Math.round(resetTimeMs / 60_000) * 60_000 : 0;
+  const prevResetBucketMs = Number(prevBaseline?.resetBucketMs || 0);
+  const sameCycleAsPrev = Boolean(
+    prevBaseline &&
+      resetBucketMs > 0 &&
+      prevResetBucketMs > 0 &&
+      Math.abs(prevResetBucketMs - resetBucketMs) <= 5 * 60_000
+  );
+
+  // Track lowest observed remainingFraction inside the same cycle so any mid-cycle quota reset
+  // (e.g., Google admin/bonus/proactive reset that keeps resetTime unchanged) is immediately detected.
+  const prevMinRem = sameCycleAsPrev
+    ? Number(
+        prevBaseline?.minRemainingFraction ??
+          prevBaseline?.lastRemainingFraction ??
+          prevBaseline?.baseRemainingFraction ??
+          1
+      )
+    : remainingFraction;
+  const prevLastRem = sameCycleAsPrev
+    ? Number(prevBaseline?.lastRemainingFraction ?? prevBaseline?.baseRemainingFraction ?? 1)
+    : remainingFraction;
+  const prevLastObservedAtMs = sameCycleAsPrev
+    ? Number(prevBaseline?.lastObservedAtMs ?? prevBaseline?.observedAtMs ?? 0)
+    : 0;
+
+  let midCycleResetAtMs =
+    sameCycleAsPrev && Number(prevBaseline?.midCycleResetAtMs || 0) > nominalCycleStartMs
+      ? Number(prevBaseline.midCycleResetAtMs)
+      : 0;
+  let midCycleResetDetected = false;
+
+  if (
+    sameCycleAsPrev &&
+    (remainingFraction > prevMinRem + RESET_REBOUND_THRESHOLD ||
+      remainingFraction > prevLastRem + RESET_REBOUND_THRESHOLD)
+  ) {
+    // Quota jumped back UP inside the same resetTime window -> Google reset/replenished quota!
+    // Cut off all spend prior to the last pre-reset observation (or right now if observed continuously).
+    midCycleResetDetected = true;
+    const prevAnchor = prevLastObservedAtMs > nominalCycleStartMs ? prevLastObservedAtMs : nowMs;
+    midCycleResetAtMs = Math.max(midCycleResetAtMs, prevAnchor);
+  }
+
+  let effectiveCycleStartMs = Math.max(nominalCycleStartMs, midCycleResetAtMs);
+  let cycleSum = isFreshFullBucket
+    ? { usedUsd: 0, usedTokens: 0, calls: 0 }
+    : sumGeminiStepsSince(
+        geminiSteps,
+        effectiveCycleStartMs,
+        nowMs,
+        midCycleResetAtMs > nominalCycleStartMs ? 0 : CYCLE_START_SKEW_MS
+      );
+
   let baseline = prevBaseline || null;
   let baselineChanged = false;
 
-  // Reset baseline whenever a new cycle begins or remainingFraction jumps up after reset
-  if (
-    !baseline ||
-    Math.abs(Number(baseline.resetBucketMs || 0) - resetBucketMs) > 5 * 60_000 ||
-    remainingFraction > Number(baseline.baseRemainingFraction || 0) + 0.02
-  ) {
+  if (!sameCycleAsPrev || midCycleResetDetected) {
+    // New natural cycle OR mid-cycle reset detected
     baseline = {
       resetBucketMs,
       baseRemainingFraction: remainingFraction,
-      baseUsedUsd: roundMoney(cycleUsedUsd),
-      baseUsedTokens: cycleUsedTokens,
+      lastRemainingFraction: remainingFraction,
+      minRemainingFraction: remainingFraction,
+      baseUsedUsd: roundMoney(cycleSum.usedUsd),
+      baseUsedTokens: cycleSum.usedTokens,
       observedAtMs: nowMs,
+      lastObservedAtMs: nowMs,
+      midCycleResetAtMs,
     };
     baselineChanged = true;
+  } else {
+    const nextMinRem = Math.min(prevMinRem, remainingFraction);
+    const remMoved = Math.abs(prevLastRem - remainingFraction) >= 0.002;
+    const minMoved = nextMinRem < prevMinRem - 0.002;
+    if (remMoved || minMoved || !prevBaseline.lastObservedAtMs) {
+      baseline = {
+        ...prevBaseline,
+        lastRemainingFraction: remainingFraction,
+        minRemainingFraction: nextMinRem,
+        lastObservedAtMs: nowMs,
+      };
+      baselineChanged = true;
+    }
   }
+
+  const cycleUsedUsd = cycleSum.usedUsd;
+  const cycleUsedTokens = cycleSum.usedTokens;
+  const cycleCalls = cycleSum.calls;
 
   const deltaFraction = Math.max(0, Number(baseline.baseRemainingFraction || 0) - remainingFraction);
   const deltaUsd = Math.max(0, cycleUsedUsd - Number(baseline.baseUsedUsd || 0));
-  const deltaTokens = Math.max(0, cycleUsedTokens - Number(baseline.baseUsedTokens || 0));
 
   let estTotalUsd = null;
   let estTotalTokens = null;
   let estimateSource = 'pending';
 
-  // Direct cycle formula: current cycle actual spend / usedFraction (strictly current cycle only)
+  // Direct cycle formula: current cycle actual spend / usedFraction (strictly since effectiveCycleStartMs)
   if (usedFraction >= MIN_FRACTION_FOR_EST && cycleUsedUsd > 0) {
     const candidate = clampSaneUsd(cycleUsedUsd / usedFraction, minSaneUsd, maxSaneUsd);
     if (candidate !== null) {
@@ -663,7 +744,8 @@ function computeGeminiCycleEstimate({
       usedPct: Math.round(usedFraction * 1000) / 10,
       resetTimeMs,
       msUntilReset,
-      cycleStartMs,
+      cycleStartMs: effectiveCycleStartMs,
+      midCycleResetAtMs: midCycleResetAtMs || 0,
       cycleUsedUsd: roundMoney(cycleUsedUsd),
       cycleUsedTokens,
       cycleCalls,
@@ -711,12 +793,20 @@ export async function getCurrentAccountScopeSummary({
   }
 
   const manualForce = Boolean(forceRefreshQuota);
+  const cached5hResetMs = Number(runtimeQuotaSummarySnapshot.fiveHour?.resetTimeMs || 0);
+  const cachedWkResetMs = Number(runtimeQuotaSummarySnapshot.weekly?.resetTimeMs || 0);
+  const lastForceAtMs =
+    runtimeQuotaSummarySnapshot.lastForceRefreshAtMs || runtimeQuotaSummarySnapshot.observedAtMs || 0;
+  // If a cached 5H or Weekly resetTime has just passed (and we haven't already forced a refresh after it),
+  // perform ONE immediate forceRefresh so the UI picks up the newly reset quota right away.
+  const resetJustPassed =
+    (cached5hResetMs > 0 && nowMs >= cached5hResetMs + RESET_EXPIRY_GRACE_MS && lastForceAtMs < cached5hResetMs) ||
+    (cachedWkResetMs > 0 && nowMs >= cachedWkResetMs + RESET_EXPIRY_GRACE_MS && lastForceAtMs < cachedWkResetMs);
   const autoForceDue =
     !manualForce &&
     Boolean(runtimeQuotaSummarySnapshot.observedAtMs) &&
-    nowMs - (runtimeQuotaSummarySnapshot.lastForceRefreshAtMs || runtimeQuotaSummarySnapshot.observedAtMs) >=
-      AUTO_FORCE_QUOTA_INTERVAL_MS;
-  const shouldForceUpstream = manualForce || autoForceDue;
+    nowMs - lastForceAtMs >= AUTO_FORCE_QUOTA_INTERVAL_MS;
+  const shouldForceUpstream = manualForce || resetJustPassed || autoForceDue;
   const quotaTtlMs = shouldForceUpstream ? 0 : QUOTA_LOCAL_CACHE_TTL_MS;
 
   if (quotaSummaryOverride) {
