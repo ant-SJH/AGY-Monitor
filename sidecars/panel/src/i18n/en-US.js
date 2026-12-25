@@ -414,8 +414,8 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
 
   // Model display and maintenance
   'settings.oth.modelFormat': 'Model Name',
-  'settings.oth.modelShort': 'Short (e.g. 4-neon-high)',
-  'settings.oth.modelUpstream': 'Full (e.g. gemini-4-neon-high)',
+  'settings.oth.modelShort': 'Short (e.g. neon high)',
+  'settings.oth.modelUpstream': 'Full (e.g. gemini-neon high)',
   'settings.oth.cacheLabel': 'Cache & Reset',
   'settings.oth.rebuildBtn': 'Rebuild Cache',
   'settings.oth.rebuildingBtn': 'Rebuilding…',

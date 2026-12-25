@@ -27,6 +27,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          token: ${{ secrets.SYNC_WORKFLOW_PAT || github.token }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -50,6 +51,9 @@ jobs:
           if git merge-base --is-ancestor refs/remotes/upstream/main HEAD; then
             echo "has_upstream=false" >> "$GITHUB_OUTPUT"
             echo "Upstream ${UPSTREAM_REPO} has no new commits."
+          elif [ -f .sync-upstream-sha ] && [ "$(cat .sync-upstream-sha | tr -d '\r\n ')" = "${UPSTREAM_SHA}" ]; then
+            echo "has_upstream=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream ${UPSTREAM_REPO} (${UPSTREAM_SHA}) was already squash-synced."
           else
             echo "has_upstream=true" >> "$GITHUB_OUTPUT"
             echo "Found new commits from upstream ${UPSTREAM_REPO} (${UPSTREAM_SHA})."
@@ -83,9 +87,60 @@ jobs:
           UP_VER=$(git show refs/remotes/upstream/main:plugin.json | node -e "console.log(JSON.parse(require('node:fs').readFileSync(0,'utf8')).version)")
           echo "prev_ver=${PREV_VER}" >> "$GITHUB_OUTPUT"
           echo "up_ver=${UP_VER}" >> "$GITHUB_OUTPUT"
-          if git merge --no-edit --no-commit refs/remotes/upstream/main; then
+
+          # 检测上游新提交是否修改了 .github/workflows/：
+          # GitHub 规定默认 GITHUB_TOKEN 严禁推送任何包含 .github/workflows/ 变更的提交（包括合并提交的历史父提交）。
+          # 若未配置带 workflow 权限的 secrets.SYNC_WORKFLOW_PAT，则自动采用 --squash 合并并保留 Fork 自身的 .github/workflows/，
+          # 使默认 GITHUB_TOKEN 也能 100% 顺利推送与自动发版！
+          HAS_CUSTOM_PAT="${{ secrets.SYNC_WORKFLOW_PAT != '' && 'true' || 'false' }}"
+          UPSTREAM_TOUCHED_WF="false"
+          if ! git diff --quiet HEAD...refs/remotes/upstream/main -- .github/workflows/; then
+            UPSTREAM_TOUCHED_WF="true"
+          fi
+          USE_SQUASH="false"
+          if [ "$UPSTREAM_TOUCHED_WF" = "true" ] && [ "$HAS_CUSTOM_PAT" != "true" ]; then
+            USE_SQUASH="true"
+            echo "Upstream touched .github/workflows/ without custom PAT; using --squash and keeping Fork workflows so GITHUB_TOKEN can push cleanly."
+          fi
+          echo "use_squash=${USE_SQUASH}" >> "$GITHUB_OUTPUT"
+
+          MERGE_OK="false"
+          if [ "$USE_SQUASH" = "true" ]; then
+            PREV_SYNCED_SHA=""
+            if [ -f .sync-upstream-sha ]; then
+              PREV_SYNCED_SHA=$(tr -d '\r\n ' < .sync-upstream-sha)
+            fi
+            if [ -n "$PREV_SYNCED_SHA" ] && git cat-file -e "${PREV_SYNCED_SHA}^{commit}" 2>/dev/null; then
+              # 已经过一次 squash 同步：仅把上次同步点到最新 upstream/main 的增量补丁（排除 workflows）3-way 合入
+              if git diff --binary "${PREV_SYNCED_SHA}..refs/remotes/upstream/main" -- . ':!.github/workflows/*' | git apply --3way --index; then
+                MERGE_OK="true"
+              fi
+            else
+              if git merge --squash refs/remotes/upstream/main; then
+                MERGE_OK="true"
+              fi
+            fi
+          else
+            if git merge --no-edit --no-commit refs/remotes/upstream/main; then
+              MERGE_OK="true"
+            fi
+          fi
+
+          if [ "$MERGE_OK" = "true" ]; then
+            if [ "$USE_SQUASH" = "true" ]; then
+              git checkout HEAD -- .github/workflows/
+              git clean -fd -- .github/workflows/
+              printf '%s\n' "${{ steps.check.outputs.upstream_sha }}" > .sync-upstream-sha
+            fi
             echo "merged=true" >> "$GITHUB_OUTPUT"
           else
+            # 0. 若采用 squash 保护模式，先恢复 Fork 自身的 .github/workflows/
+            if [ "$USE_SQUASH" = "true" ]; then
+              git checkout HEAD -- .github/workflows/ || true
+              git clean -fd -- .github/workflows/ || true
+              git add -- .github/workflows/ || true
+            fi
+
             # 1. 自动消解版本号、价格表与前端构建产物的可预期冲突（后续步骤会统一重写版本号、重锚定更新源并重新 build）
             AUTO_THEIRS_FILES=(
               "plugin.json"
@@ -98,7 +153,7 @@ jobs:
             )
             for f in "${AUTO_THEIRS_FILES[@]}"; do
               if git ls-files -u -- "$f" | grep -q .; then
-                git checkout --theirs -- "$f"
+                git checkout refs/remotes/upstream/main -- "$f"
                 git add -- "$f"
               fi
             done
@@ -249,7 +304,10 @@ jobs:
           EOF
 
             REMAINING=$(git diff --name-only --diff-filter=U)
-            if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && [ -z "$REMAINING" ]; then
+            if [ -z "$REMAINING" ] && { [ "$USE_SQUASH" = "true" ] || [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; }; then
+              if [ "$USE_SQUASH" = "true" ]; then
+                printf '%s\n' "${{ steps.check.outputs.upstream_sha }}" > .sync-upstream-sha
+              fi
               echo "Auto-resolved expected conflicts cleanly."
               echo "merged=true" >> "$GITHUB_OUTPUT"
             else
@@ -260,7 +318,7 @@ jobs:
                 git status --short > /tmp/merge-conflicts.txt || true
               fi
               printf '%s\n' "${{ steps.check.outputs.upstream_sha }}" > /tmp/upstream-conflict-seen.txt
-              git merge --abort || true
+              git merge --abort 2>/dev/null || git reset --hard HEAD || true
             fi
           fi
 
@@ -422,6 +480,12 @@ jobs:
         if: steps.bump.outputs.next_ver != ''
         run: |
           NEXT_VER="${{ steps.bump.outputs.next_ver }}"
+          if [ "${{ steps.merge.outputs.use_squash }}" = "true" ]; then
+            git checkout HEAD -- .github/workflows/ || true
+            git clean -fd -- .github/workflows/ || true
+          elif [ -f .sync-upstream-sha ]; then
+            rm -f .sync-upstream-sha
+          fi
           git add -A
           git commit -m "chore: 自动同步上游更新并发布 v${NEXT_VER}"
           git tag -a "v${NEXT_VER}" -m "Release v${NEXT_VER}"

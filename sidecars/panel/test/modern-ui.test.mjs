@@ -1131,7 +1131,7 @@ test('StepTableWidget virtualizes large sessions (>80 rows) with exact turn-rail
   assert.equal(initialSizers.length, 1, 'Virtualized table mounts one zero-height global width sizer row');
   assert.match(
     initialSizers[0].children[1].textContent,
-    /4-hydrogen/,
+    /^hydrogen$/,
     'Sizer row pre-measures global widest model from off-screen row #900 on frame 1'
   );
   assert.ok(
@@ -3621,4 +3621,89 @@ test('Inline steps filter dropdowns use concentric radii, sans tabular meta nume
     stylesCss,
     /\[data-ui-theme="liquid-glass"\] \.trend-heatmap-stage\s*\{[^}]*--hm-month-edge:\s*var\(--lg-hm-month-edge\);/
   );
+});
+
+test('StepTableWidget sizer deduplication distinguishes modelUpstream in Full mode and StepsDetailView merges legacy/new Gemini element names', async (t) => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+
+  const { document } = createMockDom();
+  globalThis.document = document;
+  globalThis.window = {
+    innerWidth: 960,
+    innerHeight: 720,
+    devicePixelRatio: 1,
+    getComputedStyle: () => ({}),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  t.after(() => {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancelRaf;
+  });
+
+  const { StepTableWidget } = await import('../src/components/widgets/StepTableWidget.js');
+  const { mergeSelectedAgentUnits } = await import('../src/views/StepsDetailView.js');
+
+  // 1) StepTableWidget Full-mode sizer measures the wider legacy `gemini-4-neon-xhigh` off-screen row
+  // even though earlier rows share identical unified `modelShort` / `modelLabel` (`neon-xhigh` / `Gemini Neon (XHigh)`).
+  const widget = StepTableWidget({});
+  t.after(() => widget.destroy());
+  const { renderStepTable, stepsTbody } = widget.refs;
+  const cols = ['step', 'model', 'tps'];
+  const rows = Array.from({ length: 120 }, (_, i) => ({
+    stepIndex: 120 - i,
+    createdAtMs: 1_798_000_000_000 - i * 5000,
+    modelShort: 'neon-xhigh',
+    modelLabel: 'Gemini Neon (XHigh)',
+    modelUpstream: i === 100 ? 'gemini-4-neon-xhigh' : 'gemini-neon-xhigh',
+    tokPerSec: 120,
+    ttftSec: 1.5,
+  }));
+  renderStepTable(rows, 'conv-upstream-sizer', cols, 'zh-CN', {
+    displaySettings: { modelDisplayMode: 'upstream', showUpstreamModel: true, orchestratorIdMode: 'compact' },
+    allConversationSteps: rows,
+    allowNewRowFade: false,
+  });
+  const sizerRow = stepsTbody.children.find((tr) => tr.classList.contains('step-vsizer'));
+  assert.ok(sizerRow, 'Virtualized table mounts a global sizer row');
+  assert.equal(
+    sizerRow.children[1].textContent,
+    'gemini-4-neon-xhigh',
+    'Sizer row distinguishes upstream IDs so longer gemini-4-neon-xhigh is measured'
+  );
+
+  // 2) StepsDetailView mergeSelectedAgentUnits unifies Gemini 4 Neon / Gemini Neon Extra High / Gemini Neon (High)
+  // into one Gemini Neon group with tierless base shortName (`neon`).
+  const merged = mergeSelectedAgentUnits([
+    {
+      recentSteps: [{ stepIndex: 1, modelLabel: 'Gemini 4 Neon (XHigh)', modelShort: 'neon-4-xhigh' }],
+      modelBreakdown: [
+        { label: 'Gemini 4 Neon (XHigh)', shortName: 'neon-4-xhigh', calls: 1, totalTokens: 1000, costUsd: 0.01 },
+      ],
+    },
+    {
+      recentSteps: [{ stepIndex: 2, modelLabel: 'Gemini Neon Extra High', modelShort: 'neon-xhigh' }],
+      modelBreakdown: [
+        { label: 'Gemini Neon Extra High', shortName: 'neon-xhigh', calls: 2, totalTokens: 2000, costUsd: 0.02 },
+      ],
+    },
+    {
+      recentSteps: [{ stepIndex: 3, modelLabel: 'Gemini Neon (High)', modelShort: 'neon-high' }],
+      modelBreakdown: [
+        { label: 'Gemini Neon (High)', shortName: 'neon-high', calls: 3, totalTokens: 3000, costUsd: 0.03 },
+      ],
+    },
+  ]);
+  assert.equal(merged.models.length, 1);
+  assert.equal(merged.models[0].label, 'Gemini Neon');
+  assert.equal(merged.models[0].shortName, 'neon');
+  assert.equal(merged.models[0].calls, 6);
+  assert.equal(merged.models[0].totalTokens, 6000);
 });

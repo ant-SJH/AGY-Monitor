@@ -26,6 +26,7 @@ const DEFAULT_BUNDLED_CATALOG = {
 };
 
 const BACKEND_MODULE_FILES = [
+  '../shared/model-name-normalization.mjs',
   '../shared/settings-normalization.mjs',
   '../shared/telemetry-display-rules.mjs',
   '../shared/window-bridge-protocol.mjs',

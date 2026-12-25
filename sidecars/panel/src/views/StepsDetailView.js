@@ -2,6 +2,11 @@
  * @fileoverview Embedded step details with dot-matrix, curve, and table modes.
  */
 
+import {
+  getCanonicalBaseModelLabel,
+  normalizeGeminiElementShortName,
+  stripShortEffortSuffix,
+} from '../../shared/model-name-normalization.mjs';
 import { mergeSpeedRateBins } from '../../shared/telemetry-display-rules.mjs';
 import { resolveSettingsModernUi } from '../core/appearance.js';
 import { defineComponent } from '../core/component.js';
@@ -41,15 +46,15 @@ import { sortStepsByColumn } from '../registries/stepColumnRegistry.js';
 
 function getStepModelGroupKey(step) {
   if (!step || typeof step !== 'object') return t('fmt.unknownModel');
-  const rawLabel = String(step.baseModelLabel || step.modelLabel || step.label || '')
-    .replace(/\s*\[自动压缩\]\s*$/u, '')
-    .replace(/\s*\((?:Max|XHigh|High|Medium|Low|Thinking|Extra Low|Tiered)\)\s*$/i, '')
-    .trim();
-  if (rawLabel) return rawLabel;
+  const rawLabel = String(step.baseModelLabel || step.modelLabel || step.label || '').trim();
+  if (rawLabel) {
+    const canonical = getCanonicalBaseModelLabel(rawLabel, '');
+    if (canonical) return canonical;
+  }
   const rawShort = String(step.baseModelShort || step.modelShort || step.shortName || '')
     .replace(/·(?:压缩|Compact)\s*$/iu, '')
     .trim();
-  return rawShort || t('fmt.unknownModel');
+  return normalizeGeminiElementShortName(rawShort) || t('fmt.unknownModel');
 }
 
 export function mergeSelectedAgentUnits(units) {
@@ -66,10 +71,11 @@ export function mergeSelectedAgentUnits(units) {
       if (!m || typeof m !== 'object') continue;
       const gk = getStepModelGroupKey(m);
       let acc = modelMap.get(gk);
+      const nextShort = normalizeGeminiElementShortName(m.shortName || gk);
       if (!acc) {
         acc = {
-          label: m.label || gk,
-          shortName: m.shortName || gk,
+          label: getCanonicalBaseModelLabel(m.label || gk, gk),
+          shortName: nextShort,
           rawModel: m.rawModel || '',
           upstreamName: m.upstreamName || m.upstreamModel || '',
           upstreamSet: new Set(
@@ -102,6 +108,8 @@ export function mergeSelectedAgentUnits(units) {
         };
         if (acc.upstreamName) acc.upstreamSet.add(acc.upstreamName);
         modelMap.set(gk, acc);
+      } else if (nextShort && acc.shortName && nextShort !== acc.shortName) {
+        acc.shortName = stripShortEffortSuffix(acc.shortName);
       }
       if (!acc.upstreamName && (m.upstreamName || m.upstreamModel)) {
         acc.upstreamName = m.upstreamName || m.upstreamModel;

@@ -1709,14 +1709,14 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     );
 
     // Toggle stepModelSelect: short -> upstream -> short (2-way concise/full selector)
-    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('简洁 (如 4-neon-high)'));
+    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('简洁 (如 neon high)'));
     modelFormatSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(modelFormatSelectEl.querySelectorAll('.select-option').length, 2);
     modelFormatSelectEl.querySelectorAll('.select-option')[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.modelDisplayMode, 'upstream');
     assert.equal(mockSettings.showUpstreamModel, true);
-    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('完整 (如 gemini-4-neon-high)'));
+    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('完整 (如 gemini-neon high)'));
     modelFormatSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
     modelFormatSelectEl.querySelectorAll('.select-option')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
@@ -1983,13 +1983,13 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     stepsModelSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
     const hydroStepOpt = stepsModelSelectEl
       .querySelectorAll('.select-option')
-      .find((o) => o.getAttribute('data-value') === 'Gemini 4 Hydrogen');
-    assert.ok(hydroStepOpt, 'Gemini 4 Hydrogen option present in 明细 model filter');
+      .find((o) => o.getAttribute('data-value') === 'Gemini Hydrogen');
+    assert.ok(hydroStepOpt, 'Gemini Hydrogen option present in 明细 model filter');
     hydroStepOpt.dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(
       stepsPane.querySelectorAll('.data-table')[0].children[1].children.length,
       1,
-      'Filtering 明细 by Gemini 4 Hydrogen narrows table to 1 matching row'
+      'Filtering 明细 by Gemini Hydrogen narrows table to 1 matching row'
     );
     // Reset 明细 model filter back to 全部模型
     stepsModelSelectEl

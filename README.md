@@ -115,7 +115,7 @@ When working inside Antigravity, two questions matter most: **how fast is the cu
 - **Pure Decode TPS & Median Aggregation**: Excludes native TTFT, ultra-short decodes, buffered bursts, and extreme outliers, aggregating valid steps via **median** alongside TTFT, cache hit rate, and estimated cost.
 - **10-Channel Context Window**: Visualizes how context capacity is divided across model replies, tool outputs, user turns, subagent notices, compaction summaries, system prompts, system tools, MCP tools, skills, and user rules — with interactive hover dimming and inline readout pill.
 - **Unified Scroll & Call Details (`List / Curve / Dots`)**: Merges session overview and embedded call details into a single scroll container; defaults to a centered, sortable step table (with inline agent-scope & model multi-select filters and `.xlsx` / Markdown export) and switches seamlessly to synchronized 2×2 curve or dot-matrix trends for the latest 24 steps.
-- **Effort-Preserving Model Labels**: Switch between **Short** (`4-neon-high`) and **Full** (`gemini-4-neon-high`) model names while consistently preserving thinking-effort tiers across both modes.
+- **Effort-Preserving Model Labels**: Switch between **Short** (`neon high`) and **Full** (`gemini-neon high`) model names while consistently preserving thinking-effort tiers across both modes.
 
 ### 3. Analytics: Trends, Full-Fit 6-Month Heatmap & Sortable Model Table
 - **Preset & Custom Windows**: Inspect **Today**, **24h**, **7d**, **14d**, **30d**, **All**, or custom date spans.

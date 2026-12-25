@@ -1,6 +1,197 @@
 (() => {
 'use strict';
 
+// --- shared/model-name-normalization.mjs ---
+const { GEMINI_ELEMENT_CODENAMES, normalizeEffortToken, normalizeGeminiElementLabel, splitModelLabelAndEffort, canonicalizeOrchestratorBaseLabel, getCanonicalBaseModelLabel, normalizeGeminiElementShortName, stripShortEffortSuffix, hasExplicitEffortKeySuffix, normalizeOrchestratorAnnotationSuffix, getGeminiElementSiblingCatalogKey, normalizeGeminiElementCatalogModelId } = (() => {
+const GEMINI_ELEMENT_CODENAMES = Object.freeze([
+'argon',
+'carbon',
+'neon',
+'hydrogen',
+'helium',
+'helix',
+]);
+const GEMINI_ELEMENT_LABEL_RE =
+/\bGemini\s+4\s+(Argon|Carbon|Neon|Hydrogen|Helium|Helix)\b/gi;
+const GEMINI_ELEMENT_SHORT_SUFFIX_4_RE =
+/^(argon|carbon|neon|hydrogen|helium|helix)-4(-[a-z0-9.-]+)?$/i;
+const GEMINI_ELEMENT_SHORT_PREFIX_4_RE =
+/^4-(argon|carbon|neon|hydrogen|helium|helix)(-[a-z0-9.-]+)?$/i;
+const GEMINI_ELEMENT_CATALOG_4_KEY_RE =
+/^gemini-4-(argon|carbon|neon|hydrogen|helium|helix)((?:-[a-z0-9.]+)*)$/i;
+const GEMINI_ELEMENT_CATALOG_PLAIN_KEY_RE =
+/^gemini-(argon|carbon|neon|hydrogen|helium|helix)((?:-[a-z0-9.]+)*)$/i;
+const COMPACTION_TAIL_RE =
+/(?:\s*\[(?:自动压缩|auto[- ]?compact)\]|·(?:压缩|compact))\s*$/iu;
+const PAREN_EFFORT_TAIL_RE =
+/^(.*?)\s*\(\s*(max|xhigh|extra\s+high|extra\s+low|extra|high|medium|low|minimal|thinking|tiered|preview)\s*\)\s*$/i;
+const SPACE_EFFORT_TAIL_RE =
+/^(.*?)\s+(extra\s+high|extra\s+low|xhigh|extra|max|high|medium|low|minimal|thinking|tiered|preview)\s*$/i;
+const KNOWN_SPACE_EFFORT_MODEL_BASE_RE =
+/^(?:Gemini\s+(?:(?:\d+(?:\.\d+)?\s+)?(?:Pro|Flash(?:\s+Lite)?|Argon|Carbon|Neon|Hydrogen|Helium|Helix))|Claude\s+(?:Opus|Sonnet|Haiku|Fable|Mythos)(?:\s+\d+(?:\.\d+)?)?|Orchestrator(?:\s+Gemini)?\s+(?:(?:\d+(?:\.\d+)?\s+)?(?:Argon|Carbon|Neon|Hydrogen|Helium|Helix)|(?:Claude\s+)?(?:Opus|Sonnet|Haiku|Fable|Mythos)(?:\s+\d+(?:\.\d+)?)?|[A-Za-z][A-Za-z0-9.-]*))$/i;
+const SHORT_EFFORT_SUFFIX_RE =
+/-(?:max|xhigh|extra-high|extra-low|extra|high|medium|low|minimal|xlow|tiered|thinking|preview)$/i;
+const ORCHESTRATOR_ELEMENT_ANNOTATION_RE =
+/\((argon|carbon|neon|hydrogen|helium|helix)-4\)\s*$/i;
+function capitalizeElementWord(word = '') {
+const s = String(word || '').trim();
+return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
+}
+
+function normalizeEffortToken(rawEffort = '') {
+const norm = String(rawEffort || '')
+.trim()
+.replace(/^EFFORT_/i, '')
+.toLowerCase()
+.replace(/[\s_]+/g, '-');
+if (!norm) return '';
+if (norm === 'extra' || norm === 'extra-high') return 'xhigh';
+return norm;
+}
+
+function normalizeGeminiElementLabel(rawLabel = '') {
+const s = String(rawLabel || '').trim();
+if (!s) return '';
+return s.replace(
+GEMINI_ELEMENT_LABEL_RE,
+(_m, el) => `Gemini ${capitalizeElementWord(el)}`
+);
+}
+
+function splitModelLabelAndEffort(rawLabel = '') {
+const cleaned = String(rawLabel || '')
+.trim()
+.replace(/\bFlash-Lite\b/gi, 'Flash Lite');
+if (!cleaned) return { modelName: '', effort: '' };
+const parenMatch = cleaned.match(PAREN_EFFORT_TAIL_RE);
+if (parenMatch) {
+return {
+modelName: parenMatch[1].trim(),
+effort: normalizeEffortToken(parenMatch[2]),
+};
+}
+const spaceMatch = cleaned.match(SPACE_EFFORT_TAIL_RE);
+if (spaceMatch) {
+const candidateBase = spaceMatch[1].trim();
+if (
+candidateBase &&
+!/\bOrchestrator\s+Worker\b/i.test(candidateBase) &&
+KNOWN_SPACE_EFFORT_MODEL_BASE_RE.test(candidateBase)
+) {
+return {
+modelName: candidateBase,
+effort: normalizeEffortToken(spaceMatch[2]),
+};
+}
+}
+return { modelName: cleaned, effort: '' };
+}
+
+function canonicalizeOrchestratorBaseLabel(rawLabel = '') {
+const s = String(rawLabel || '').trim();
+if (!s || /\bOrchestrator\s+Worker\b/i.test(s)) return s;
+const parenGeminiEl = s.match(
+/^Orchestrator\s*\(\s*Gemini\s+(?:4\s+)?(Argon|Carbon|Neon|Hydrogen|Helium|Helix)\s*\)$/i
+);
+if (parenGeminiEl) {
+return `Orchestrator (${capitalizeElementWord(parenGeminiEl[1])})`;
+}
+const spaceGeminiEl = s.match(
+/^Orchestrator\s+Gemini\s+(?:4\s+)?(Argon|Carbon|Neon|Hydrogen|Helium|Helix)$/i
+);
+if (spaceGeminiEl) {
+return `Orchestrator (${capitalizeElementWord(spaceGeminiEl[1])})`;
+}
+const spaceGeminiAny = s.match(/^Orchestrator\s+Gemini\s+(?:4\s+)?([A-Za-z][A-Za-z0-9.-]*)$/i);
+if (spaceGeminiAny && !/^worker$/i.test(spaceGeminiAny[1])) {
+return `Orchestrator (${capitalizeElementWord(spaceGeminiAny[1])})`;
+}
+const spaceDirectEl = s.match(/^Orchestrator\s+(Argon|Carbon|Neon|Hydrogen|Helium|Helix)$/i);
+if (spaceDirectEl) {
+return `Orchestrator (${capitalizeElementWord(spaceDirectEl[1])})`;
+}
+const spaceClaude = s.match(
+/^Orchestrator\s+(?:Claude\s+)?(Opus|Sonnet|Haiku|Fable|Mythos)\s+(\d+(?:\.\d+)?)$/i
+);
+if (spaceClaude) {
+return `Orchestrator (${capitalizeElementWord(spaceClaude[1])} ${spaceClaude[2]})`;
+}
+return s;
+}
+
+function getCanonicalBaseModelLabel(rawLabel = '', fallback = 'Unknown Model') {
+const withoutCompaction = String(rawLabel || '')
+.trim()
+.replace(COMPACTION_TAIL_RE, '')
+.trim();
+if (!withoutCompaction) return fallback;
+const { modelName } = splitModelLabelAndEffort(withoutCompaction);
+const normalized = canonicalizeOrchestratorBaseLabel(
+normalizeGeminiElementLabel(modelName || withoutCompaction)
+).trim();
+return normalized || withoutCompaction || fallback;
+}
+
+function normalizeGeminiElementShortName(rawShort = '') {
+const s = String(rawShort || '').trim();
+if (!s) return '';
+const suffixMatch = s.match(GEMINI_ELEMENT_SHORT_SUFFIX_4_RE);
+if (suffixMatch) {
+return `${suffixMatch[1].toLowerCase()}${suffixMatch[2] || ''}`;
+}
+const prefixMatch = s.match(GEMINI_ELEMENT_SHORT_PREFIX_4_RE);
+if (prefixMatch) {
+return `${prefixMatch[1].toLowerCase()}${prefixMatch[2] || ''}`;
+}
+return s;
+}
+
+function stripShortEffortSuffix(rawShort = '') {
+const s = String(rawShort || '').trim();
+if (!s) return '';
+return s.replace(SHORT_EFFORT_SUFFIX_RE, '') || s;
+}
+
+function hasExplicitEffortKeySuffix(rawKey = '') {
+const s = String(rawKey || '').trim();
+return Boolean(s && SHORT_EFFORT_SUFFIX_RE.test(s));
+}
+
+function normalizeOrchestratorAnnotationSuffix(rawUpstream = '') {
+const s = String(rawUpstream || '').trim();
+if (!s) return '';
+return s.replace(
+ORCHESTRATOR_ELEMENT_ANNOTATION_RE,
+(_m, el) => `(${el.toLowerCase()})`
+);
+}
+
+function getGeminiElementSiblingCatalogKey(rawKey = '') {
+const key = String(rawKey || '').trim();
+if (!key) return '';
+const m4 = key.match(GEMINI_ELEMENT_CATALOG_4_KEY_RE);
+if (m4) {
+return `gemini-${m4[1].toLowerCase()}${m4[2] || ''}`;
+}
+const mPlain = key.match(GEMINI_ELEMENT_CATALOG_PLAIN_KEY_RE);
+if (mPlain) {
+return `gemini-4-${mPlain[1].toLowerCase()}${mPlain[2] || ''}`;
+}
+return '';
+}
+
+function normalizeGeminiElementCatalogModelId(rawModelId = '') {
+const s = String(rawModelId || '').trim();
+if (!s) return '';
+const m4 = s.match(GEMINI_ELEMENT_CATALOG_4_KEY_RE);
+if (m4) {
+return `gemini-${m4[1].toLowerCase()}${m4[2] || ''}`;
+}
+return s;
+}
+return { GEMINI_ELEMENT_CODENAMES, normalizeEffortToken, normalizeGeminiElementLabel, splitModelLabelAndEffort, canonicalizeOrchestratorBaseLabel, getCanonicalBaseModelLabel, normalizeGeminiElementShortName, stripShortEffortSuffix, hasExplicitEffortKeySuffix, normalizeOrchestratorAnnotationSuffix, getGeminiElementSiblingCatalogKey, normalizeGeminiElementCatalogModelId };
+})();
+
 // --- shared/settings-normalization.mjs ---
 const { SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, UI_THEME_KEYS, DEFAULT_UI_THEME, DEFAULT_WINDOW_MOUNT_MODE, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, normalizeLanguageSetting, normalizeThemeAccent, normalizeUiTheme, normalizeFontScale, normalizeModelDisplayMode, normalizeOrchestratorIdMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, normalizeContextAgentMode, normalizeExperimentalModernUi, normalizeFloatingPanelState } = (() => {
 const SUPPORTED_LANGUAGES = Object.freeze(['auto', 'zh-CN', 'en-US']);
@@ -1612,8 +1803,8 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.str.on': '开启',
 'settings.str.off': '关闭',
 'settings.oth.modelFormat': '模型名称',
-'settings.oth.modelShort': '简洁 (如 4-neon-high)',
-'settings.oth.modelUpstream': '完整 (如 gemini-4-neon-high)',
+'settings.oth.modelShort': '简洁 (如 neon high)',
+'settings.oth.modelUpstream': '完整 (如 gemini-neon high)',
 'settings.oth.cacheLabel': '缓存与重置',
 'settings.oth.rebuildBtn': '重建缓存',
 'settings.oth.rebuildingBtn': '重建中…',
@@ -2074,8 +2265,8 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.str.on': 'On',
 'settings.str.off': 'Off',
 'settings.oth.modelFormat': 'Model Name',
-'settings.oth.modelShort': 'Short (e.g. 4-neon-high)',
-'settings.oth.modelUpstream': 'Full (e.g. gemini-4-neon-high)',
+'settings.oth.modelShort': 'Short (e.g. neon high)',
+'settings.oth.modelUpstream': 'Full (e.g. gemini-neon high)',
 'settings.oth.cacheLabel': 'Cache & Reset',
 'settings.oth.rebuildBtn': 'Rebuild Cache',
 'settings.oth.rebuildingBtn': 'Rebuilding…',
@@ -3765,6 +3956,28 @@ if (parenBefore) {
 const v = normalizeOrchVariantToken(parenBefore[1]);
 if (v) return v;
 }
+const { modelName: effortlessField } = splitModelLabelAndEffort(field);
+const spaceGemini = effortlessField.match(
+/^Orchestrator\s+Gemini\s+(?:4\s+)?([a-z0-9][a-z0-9.\s-]{0,32})$/i
+);
+if (spaceGemini) {
+const v = normalizeOrchVariantToken(spaceGemini[1]);
+if (v) return v;
+}
+const spaceClaude = effortlessField.match(
+/^Orchestrator\s+(?:Claude\s+)?(Opus|Sonnet|Haiku|Fable|Mythos)\s+(\d+(?:\.\d+)?)$/i
+);
+if (spaceClaude) {
+const v = normalizeOrchVariantToken(`${spaceClaude[1]} ${spaceClaude[2]}`);
+if (v) return v;
+}
+const spaceElement = effortlessField.match(
+/^Orchestrator\s+(Argon|Carbon|Neon|Hydrogen|Helium|Helix)$/i
+);
+if (spaceElement) {
+const v = normalizeOrchVariantToken(spaceElement[1]);
+if (v) return v;
+}
 const geminiProSlug = field.match(
 /\bgemini-pro-orchestrator-([a-z0-9]+(?:[.-][a-z0-9]+)*)(?=·|\s|$)/i
 );
@@ -3793,6 +4006,9 @@ const THINKING_EFFORT_HAS_RE =
 /(?:^|[-_\s(])(xhigh|extra[-_\s]?high|extra[-_\s]?low|extra|high|medium|low|minimal|xlow|max|thinking)(?:$|[-_\s)])/i;
 const THINKING_EFFORT_SUFFIX_RE =
 /(?:^|[-_\s(])(xhigh|extra[-_\s]?high|extra[-_\s]?low|extra|high|medium|low|minimal|xlow|max|thinking)(?:\s*\))?$/i;
+const SHORT_EFFORT_SUFFIX_FORMAT_RE =
+/^(.+?)-(xhigh|extra[-_]?high|extra[-_]?low|extra|high|medium|low|minimal|xlow|max|thinking)$/;
+const PROPER_NAME_EFFORT_LIKE_RE = /^qwen\d*(?:\.\d+)?-max$/i;
 function extractThinkingEffortSuffix(candidates) {
 for (const raw of candidates) {
 const clean = stripCompactionMarker(String(raw ?? '')).trim();
@@ -3800,25 +4016,43 @@ if (!clean) continue;
 const match = clean.match(THINKING_EFFORT_SUFFIX_RE);
 if (!match) continue;
 const token = match[1].toLowerCase().replace(/[\s_]+/g, '-');
-if (token === 'extra-high' || token === 'extra') return 'xhigh';
-if (token === 'extra-low') return 'xlow';
+if (token === 'extra-high' || token === 'extrahigh' || token === 'extra') return 'xhigh';
+if (token === 'extra-low' || token === 'extralow') return 'xlow';
 return token;
 }
 return '';
+}
+function formatShortEffortSpacing(name) {
+const raw = String(name ?? '').trim();
+if (!raw || PROPER_NAME_EFFORT_LIKE_RE.test(raw)) return raw;
+const match = raw.match(SHORT_EFFORT_SUFFIX_FORMAT_RE);
+if (!match) return raw;
+const rawToken = match[2].replace(/_/g, '-');
+const effort =
+rawToken === 'extra-high' || rawToken === 'extrahigh' || rawToken === 'extra'
+? 'xhigh'
+: rawToken === 'extra-low' || rawToken === 'extralow'
+? 'xlow'
+: rawToken;
+return `${match[1]} ${effort}`;
 }
 function appendThinkingEffortIfMissing(baseName, hintCandidates) {
 const base = String(baseName ?? '').trim();
 if (!base || THINKING_EFFORT_HAS_RE.test(base)) return base;
 const effort = extractThinkingEffortSuffix(hintCandidates);
-return effort ? `${base}-${effort}` : base;
+return effort ? `${base} ${effort}` : base;
 }
 
 function formatGeminiShortAlias(name) {
 const raw = String(name ?? '').trim();
 if (!raw) return raw;
+const normalizedElement = normalizeGeminiElementShortName(raw);
+if (normalizedElement !== raw) {
+return formatShortEffortSpacing(normalizedElement);
+}
 const match = raw.match(GEMINI_SHORT_ALIAS_RE);
-if (!match) return raw;
-return `${match[2]}-${match[1]}${match[3] || ''}`;
+if (!match) return formatShortEffortSpacing(raw);
+return formatShortEffortSpacing(`${match[2]}-${match[1]}${match[3] || ''}`);
 }
 
 function resolveModelDisplayInfo(target, settings = {}, options = {}) {
@@ -3875,17 +4109,56 @@ const isCompaction =
 Boolean(target.isCompactionStep) ||
 /·(?:压缩|compact)(?=\s|$)|\[自动压缩\]/iu.test(rawCompactionText);
 const compactionSuffix = isCompaction ? t('fmt.compactionSuffix') : '';
-const fields = [labelText, shortText, upstreamText, responseText, modelKeyText];
-const combined = `${modelKeyText} ${shortText} ${labelText} ${upstreamText} ${responseText}`;
-const isOrchWorker =
-/\bMODEL_PLACEHOLDER_M669\b|\b[a-z0-9.-]*worker-agy\b|\bworker-agy-[a-z0-9.-]+\b|\borchestrator-worker-[a-z0-9.-]+\b|\bOrchestrator\s+Worker\b/i.test(
-combined
+const resolvedFields = [labelText, shortText, upstreamText, responseText];
+const resolvedCombined = `${shortText} ${labelText} ${upstreamText} ${responseText}`;
+const hasResolvedOrchWorker =
+/\b[a-z0-9.-]*worker-agy\b|\bworker-agy-[a-z0-9.-]+\b|\borchestrator-worker-[a-z0-9.-]+\b|\bOrchestrator\s+Worker\b/i.test(
+resolvedCombined
 );
-const isKnownOrchCarbonPh = /\bMODEL_PLACEHOLDER_M667\b/i.test(combined);
-const isKnownOrchArgonPh = /\bMODEL_PLACEHOLDER_M681\b/i.test(combined);
-const isKnownOrchNeonPh = /\bMODEL_PLACEHOLDER_M537\b/i.test(combined);
-const dynamicOrchVariant = isOrchWorker ? '' : extractDynamicOrchVariant(fields);
-const hasBareProOrch = /\bgemini-pro-orchestrator\b(?![-_][a-z0-9])/i.test(combined);
+const resolvedDynamicOrchVariant = hasResolvedOrchWorker
+? ''
+: extractDynamicOrchVariant(resolvedFields);
+const hasResolvedBareProOrch = /\bgemini-pro-orchestrator\b(?![-_][a-z0-9])/i.test(
+resolvedCombined
+);
+const hasConcreteNonOrchResolvedIdentity =
+!hasResolvedOrchWorker &&
+!resolvedDynamicOrchVariant &&
+!hasResolvedBareProOrch &&
+resolvedFields.some((f) => {
+const clean = stripCompactionMarker(String(f || '')).trim();
+if (!clean) return false;
+if (/^(?:MODEL_PLACEHOLDER_|unknown$|模型未知$|Unknown Model$)/i.test(clean)) return false;
+return true;
+});
+const fields = hasConcreteNonOrchResolvedIdentity
+? resolvedFields
+: [...resolvedFields, modelKeyText];
+const combined = hasConcreteNonOrchResolvedIdentity
+? resolvedCombined
+: `${modelKeyText} ${resolvedCombined}`;
+const hasResolvedPlannerIdentity = Boolean(resolvedDynamicOrchVariant) || hasResolvedBareProOrch;
+const isOrchWorker =
+hasResolvedOrchWorker ||
+(!hasConcreteNonOrchResolvedIdentity &&
+!hasResolvedPlannerIdentity &&
+/\bMODEL_PLACEHOLDER_M669\b|\b[a-z0-9.-]*worker-agy\b|\bworker-agy-[a-z0-9.-]+\b|\borchestrator-worker-[a-z0-9.-]+\b|\bOrchestrator\s+Worker\b/i.test(
+modelKeyText
+));
+const isKnownOrchCarbonPh =
+!hasConcreteNonOrchResolvedIdentity && /\bMODEL_PLACEHOLDER_M667\b/i.test(combined);
+const isKnownOrchArgonPh =
+!hasConcreteNonOrchResolvedIdentity && /\bMODEL_PLACEHOLDER_M681\b/i.test(combined);
+const isKnownOrchNeonPh =
+!hasConcreteNonOrchResolvedIdentity && /\bMODEL_PLACEHOLDER_M537\b/i.test(combined);
+const dynamicOrchVariant = isOrchWorker
+? ''
+: resolvedDynamicOrchVariant ||
+(!hasConcreteNonOrchResolvedIdentity ? extractDynamicOrchVariant([modelKeyText]) : '');
+const hasBareProOrch =
+hasResolvedBareProOrch ||
+(!hasConcreteNonOrchResolvedIdentity &&
+/\bgemini-pro-orchestrator\b(?![-_][a-z0-9])/i.test(modelKeyText));
 const isOrchSeries =
 isOrchWorker ||
 Boolean(dynamicOrchVariant) ||
@@ -3896,6 +4169,28 @@ hasBareProOrch;
 if (isOrchSeries) {
 let compactId = '';
 let fullId = '';
+const buildKnownGeminiOrchFullId = (variant, defaultRoute) => {
+const cleanUpstream = stripCompactionMarker(upstreamText || responseText || '').trim();
+if (cleanUpstream && !/^(?:MODEL_PLACEHOLDER_|orch-)/i.test(cleanUpstream)) {
+if (/\([^)]+\)\s*$/.test(cleanUpstream)) {
+return normalizeOrchestratorAnnotationSuffix(cleanUpstream);
+}
+if (/^orchestrator-[a-z0-9.-]+$/i.test(cleanUpstream)) {
+return cleanUpstream;
+}
+return `${cleanUpstream} (${variant})`;
+}
+return `${defaultRoute} (${variant})`;
+};
+const resolvedOrchVariant =
+dynamicOrchVariant ||
+(isKnownOrchNeonPh
+? 'neon'
+: isKnownOrchArgonPh
+? 'argon'
+: isKnownOrchCarbonPh || hasBareProOrch
+? 'carbon'
+: '');
 if (isOrchWorker) {
 const workerVariant = extractOrchWorkerVariant(fields, combined);
 const cleanUpstream = stripCompactionMarker(upstreamText || responseText || '').trim();
@@ -3903,49 +4198,46 @@ if (workerVariant === 'hydrogen') {
 compactId = 'worker-agy-hydrogen';
 if (cleanUpstream && !/^MODEL_PLACEHOLDER_/i.test(cleanUpstream)) {
 if (/\([^)]+\)\s*$/.test(cleanUpstream)) {
-fullId = cleanUpstream;
+fullId = normalizeOrchestratorAnnotationSuffix(cleanUpstream);
 } else if (/(?:worker-agy)/i.test(cleanUpstream)) {
-fullId = `${cleanUpstream} (hydrogen-4)`;
+fullId = `${cleanUpstream} (hydrogen)`;
 } else if (/\bhydrogen\b/i.test(cleanUpstream)) {
 fullId = cleanUpstream;
 } else {
-fullId = `${cleanUpstream} (hydrogen-4)`;
+fullId = `${cleanUpstream} (hydrogen)`;
 }
 } else {
-fullId = 'gemini-flash-worker-agy (hydrogen-4)';
+fullId = 'gemini-flash-worker-agy (hydrogen)';
 }
 } else if (workerVariant === 'helium') {
 compactId = 'worker-agy-helium';
-const heliumTag = /\b(?:gemini-4-helium|helium-4)\b/i.test(combined)
-? 'helium-4'
-: 'helium';
-if (cleanUpstream) {
+if (cleanUpstream && !/^MODEL_PLACEHOLDER_/i.test(cleanUpstream)) {
 if (/\([^)]+\)\s*$/.test(cleanUpstream)) {
-fullId = cleanUpstream;
+fullId = normalizeOrchestratorAnnotationSuffix(cleanUpstream);
 } else if (/(?:worker-agy)/i.test(cleanUpstream)) {
-fullId = `${cleanUpstream} (${heliumTag})`;
+fullId = `${cleanUpstream} (helium)`;
 } else if (/\bhelium\b/i.test(cleanUpstream)) {
 fullId = cleanUpstream;
 } else {
-fullId = `${cleanUpstream} (${heliumTag})`;
+fullId = `${cleanUpstream} (helium)`;
 }
 } else {
-fullId = `gemini-helium-worker-agy (${heliumTag})`;
+fullId = 'gemini-helium-worker-agy (helium)';
 }
 } else if (workerVariant === 'neon') {
 compactId = 'worker-agy-neon';
-if (cleanUpstream) {
+if (cleanUpstream && !/^MODEL_PLACEHOLDER_/i.test(cleanUpstream)) {
 if (/\([^)]+\)\s*$/.test(cleanUpstream)) {
-fullId = cleanUpstream;
+fullId = normalizeOrchestratorAnnotationSuffix(cleanUpstream);
 } else if (/(?:worker-agy)/i.test(cleanUpstream)) {
-fullId = `${cleanUpstream} (neon-4)`;
+fullId = `${cleanUpstream} (neon)`;
 } else if (/\bneon\b/i.test(cleanUpstream)) {
 fullId = cleanUpstream;
 } else {
-fullId = `${cleanUpstream} (neon-4)`;
+fullId = `${cleanUpstream} (neon)`;
 }
 } else {
-fullId = 'gemini-neon-worker-agy (neon-4)';
+fullId = 'gemini-neon-worker-agy (neon)';
 }
 } else if (workerVariant) {
 compactId = `worker-agy-${workerVariant}`;
@@ -3953,48 +4245,45 @@ const variantDashed = workerVariant.replace(/\./g, '-');
 const upstreamLower = cleanUpstream.toLowerCase();
 const mentionsVariant =
 upstreamLower.includes(workerVariant) || upstreamLower.includes(variantDashed);
-fullId = cleanUpstream
+fullId =
+cleanUpstream && !/^MODEL_PLACEHOLDER_/i.test(cleanUpstream)
 ? mentionsVariant || /\([^)]+\)\s*$/.test(cleanUpstream)
-? cleanUpstream
+? normalizeOrchestratorAnnotationSuffix(cleanUpstream)
 : `${cleanUpstream} (${workerVariant})`
 : `worker-agy-${workerVariant}`;
 } else {
 compactId = 'worker-agy';
 fullId = cleanUpstream || 'worker-agy';
 }
-} else if (isKnownOrchNeonPh || dynamicOrchVariant === 'neon') {
+} else if (resolvedOrchVariant === 'neon') {
 compactId = 'orchestrator-neon';
-fullId = 'gemini-pro-orchestrator-neon (neon-4)';
-} else if (isKnownOrchArgonPh || dynamicOrchVariant === 'argon') {
+fullId = buildKnownGeminiOrchFullId('neon', 'gemini-pro-orchestrator-neon');
+} else if (resolvedOrchVariant === 'argon') {
 compactId = 'orchestrator-argon';
-fullId = 'gemini-pro-orchestrator-argon (argon-4)';
-} else if (
-isKnownOrchCarbonPh ||
-dynamicOrchVariant === 'carbon' ||
-(hasBareProOrch && !dynamicOrchVariant)
-) {
+fullId = buildKnownGeminiOrchFullId('argon', 'gemini-pro-orchestrator-argon');
+} else if (resolvedOrchVariant === 'carbon') {
 compactId = 'orchestrator-carbon';
-fullId = 'gemini-pro-orchestrator (carbon-4)';
-} else if (dynamicOrchVariant) {
-compactId = `orchestrator-${dynamicOrchVariant}`;
+fullId = buildKnownGeminiOrchFullId('carbon', 'gemini-pro-orchestrator');
+} else if (resolvedOrchVariant) {
+compactId = `orchestrator-${resolvedOrchVariant}`;
 const cleanUpstream = stripCompactionMarker(upstreamText || responseText || '').trim();
-const variantDashed = dynamicOrchVariant.replace(/\./g, '-');
+const variantDashed = resolvedOrchVariant.replace(/\./g, '-');
 const upstreamLower = cleanUpstream.toLowerCase();
 const mentionsVariant =
-upstreamLower.includes(dynamicOrchVariant) || upstreamLower.includes(variantDashed);
-if (cleanUpstream) {
+upstreamLower.includes(resolvedOrchVariant) || upstreamLower.includes(variantDashed);
+if (cleanUpstream && !/^(?:MODEL_PLACEHOLDER_|orch-)/i.test(cleanUpstream)) {
 fullId =
 mentionsVariant || /\([^)]+\)\s*$/.test(cleanUpstream)
-? cleanUpstream
-: `${cleanUpstream} (${dynamicOrchVariant})`;
+? normalizeOrchestratorAnnotationSuffix(cleanUpstream)
+: `${cleanUpstream} (${resolvedOrchVariant})`;
 } else {
 const isNonGeminiOrch =
 /\b(?:claude|anthropic|opus|sonnet|haiku|fable|mythos|gpt|openai)\b/i.test(
-`${combined} ${dynamicOrchVariant}`
+`${combined} ${resolvedOrchVariant}`
 );
 fullId = isNonGeminiOrch
-? `orchestrator-${dynamicOrchVariant}`
-: `gemini-pro-orchestrator-${dynamicOrchVariant}`;
+? `orchestrator-${resolvedOrchVariant}`
+: `gemini-pro-orchestrator-${resolvedOrchVariant}`;
 }
 }
 if (compactId) {
@@ -4002,7 +4291,7 @@ const baseText = orchestratorMode === 'full' ? fullId : compactId;
 const text = `${baseText}${compactionSuffix}`;
 const multiUpstream =
 Array.isArray(target.upstreamModels) && target.upstreamModels.length > 1
-? target.upstreamModels.join(' / ')
+? target.upstreamModels.map((u) => normalizeOrchestratorAnnotationSuffix(u)).join(' / ')
 : '';
 const title = multiUpstream || `${fullId}${compactionSuffix}`;
 return {
@@ -4023,8 +4312,14 @@ const rawSelected =
 : shortText || labelText) || fallback;
 const cleanRawBase = stripCompactionMarker(rawSelected) || fallback;
 const rawDisplayBase =
-modelDisplayMode === 'short' && !preferLabelInShort
-? formatGeminiShortAlias(cleanRawBase)
+modelDisplayMode === 'short'
+? preferLabelInShort
+? labelText
+? formatShortEffortSpacing(
+normalizeGeminiElementShortName(normalizeGeminiElementLabel(cleanRawBase))
+)
+: formatGeminiShortAlias(cleanRawBase)
+: formatGeminiShortAlias(cleanRawBase)
 : cleanRawBase;
 const baseText = showUpstream
 ? appendThinkingEffortIfMissing(rawDisplayBase, [shortText, labelText, modelKeyText])
@@ -4452,8 +4747,15 @@ const PERCEPTUAL_MODEL_COLOR_RING = [
 ];
 
 function getCanonicalModelColorSeed(model) {
+const normalizeSeed = (raw) =>
+formatShortEffortSpacing(
+normalizeGeminiElementShortName(normalizeGeminiElementLabel(String(raw || '')))
+.trim()
+.toLowerCase()
+.replace(/\s+/g, ' ')
+);
 if (typeof model === 'string') {
-return model.trim().toLowerCase().replace(/\s+/g, ' ');
+return normalizeSeed(model);
 }
 if (!model || typeof model !== 'object') return '';
 if (
@@ -4462,7 +4764,7 @@ Array.isArray(model.sourceLabels) &&
 model.sourceLabels.length === 1 &&
 model.sourceLabels[0]
 ) {
-return String(model.sourceLabels[0]).trim().toLowerCase().replace(/\s+/g, ' ');
+return normalizeSeed(model.sourceLabels[0]);
 }
 const raw =
 model.displayText ||
@@ -4472,7 +4774,7 @@ model.baseItem?.modelId ||
 model.shortName ||
 model.name ||
 '';
-return String(raw).trim().toLowerCase().replace(/\s+/g, ' ');
+return normalizeSeed(raw);
 }
 function hashModelSeed32(str) {
 let h = 0x811c9dc5;
@@ -17719,7 +18021,7 @@ if (needTime && !bestTimeObj && Number(st.createdAtMs || 0) > 0) {
 bestTimeObj = st;
 }
 if (modelCandidates) {
-const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.baseModelUpstream || st.modelUpstream || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
 if (!modelCandidates.has(mKey)) {
 modelCandidates.set(mKey, st);
 }
@@ -20429,15 +20731,15 @@ return { TopSessionHeader };
 const { mergeSelectedAgentUnits, StepsDetailView } = (() => {
 function getStepModelGroupKey(step) {
 if (!step || typeof step !== 'object') return t('fmt.unknownModel');
-const rawLabel = String(step.baseModelLabel || step.modelLabel || step.label || '')
-.replace(/\s*\[自动压缩\]\s*$/u, '')
-.replace(/\s*\((?:Max|XHigh|High|Medium|Low|Thinking|Extra Low|Tiered)\)\s*$/i, '')
-.trim();
-if (rawLabel) return rawLabel;
+const rawLabel = String(step.baseModelLabel || step.modelLabel || step.label || '').trim();
+if (rawLabel) {
+const canonical = getCanonicalBaseModelLabel(rawLabel, '');
+if (canonical) return canonical;
+}
 const rawShort = String(step.baseModelShort || step.modelShort || step.shortName || '')
 .replace(/·(?:压缩|Compact)\s*$/iu, '')
 .trim();
-return rawShort || t('fmt.unknownModel');
+return normalizeGeminiElementShortName(rawShort) || t('fmt.unknownModel');
 }
 function mergeSelectedAgentUnits(units) {
 const combinedSteps = [];
@@ -20452,10 +20754,11 @@ for (const m of breakdown) {
 if (!m || typeof m !== 'object') continue;
 const gk = getStepModelGroupKey(m);
 let acc = modelMap.get(gk);
+const nextShort = normalizeGeminiElementShortName(m.shortName || gk);
 if (!acc) {
 acc = {
-label: m.label || gk,
-shortName: m.shortName || gk,
+label: getCanonicalBaseModelLabel(m.label || gk, gk),
+shortName: nextShort,
 rawModel: m.rawModel || '',
 upstreamName: m.upstreamName || m.upstreamModel || '',
 upstreamSet: new Set(
@@ -20488,6 +20791,8 @@ _ttftSampleCount: 0,
 };
 if (acc.upstreamName) acc.upstreamSet.add(acc.upstreamName);
 modelMap.set(gk, acc);
+} else if (nextShort && acc.shortName && nextShort !== acc.shortName) {
+acc.shortName = stripShortEffortSuffix(acc.shortName);
 }
 if (!acc.upstreamName && (m.upstreamName || m.upstreamModel)) {
 acc.upstreamName = m.upstreamName || m.upstreamModel;

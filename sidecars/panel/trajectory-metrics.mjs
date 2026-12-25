@@ -1690,20 +1690,33 @@ export function extractModelSteps(rawSteps = [], generatorMetadata = []) {
     const hasExplicitWorkerResponse = Boolean(
       rawResponseModel && EXPLICIT_WORKER_RESP_RE.test(rawResponseModel)
     );
+    const hasConcreteNonWorkerResponse = Boolean(
+      rawResponseModel &&
+        !hasExplicitWorkerResponse &&
+        !/^(?:unknown|MODEL_)/i.test(rawResponseModel) &&
+        !/^gemini-pro-orchestrator$/i.test(rawResponseModel) &&
+        /^[a-z0-9][a-z0-9._-]*$/i.test(rawResponseModel)
+    );
     const isHeliumWorkerStep = hasExplicitWorkerResponse
       ? /^(?:gemini-(?:4-)?helium-worker-agy|orchestrator-worker-helium)$/i.test(rawResponseModel)
-      : /^(?:gemini-(?:4-)?helium-worker-agy|orchestrator-worker-helium)$/i.test(resolvedModelKey);
+      : !hasConcreteNonWorkerResponse &&
+        /^(?:gemini-(?:4-)?helium-worker-agy|orchestrator-worker-helium)$/i.test(resolvedModelKey);
     const isNeonWorkerStep = hasExplicitWorkerResponse
       ? /^(?:gemini-(?:4-)?neon-worker-agy|orchestrator-worker-neon)$/i.test(rawResponseModel)
-      : /^(?:gemini-(?:4-)?neon-worker-agy|orchestrator-worker-neon)$/i.test(resolvedModelKey);
-    const isHydrogenWorkerStep = hasExplicitWorkerResponse
+      : !hasConcreteNonWorkerResponse &&
+        /^(?:gemini-(?:4-)?neon-worker-agy|orchestrator-worker-neon)$/i.test(resolvedModelKey);
+    const isExplicitHydrogenWorkerSlug = hasExplicitWorkerResponse
       ? /^(?:gemini-(?:flash|(?:4-)?hydrogen)-worker-agy|orchestrator-worker-hydrogen)$/i.test(
           rawResponseModel
         )
-      : resolvedModelKey === 'MODEL_PLACEHOLDER_M669' ||
+      : !hasConcreteNonWorkerResponse &&
         /^(?:gemini-(?:flash|(?:4-)?hydrogen)-worker-agy|orchestrator-worker-hydrogen)$/i.test(
           resolvedModelKey
         );
+    const isM669PlaceholderWorker =
+      !hasExplicitWorkerResponse &&
+      !hasConcreteNonWorkerResponse &&
+      resolvedModelKey === 'MODEL_PLACEHOLDER_M669';
     const isExecWorkerStep = orchestratorExecModels.has(resolvedModelKey);
 
     let resolvedDisplayName = rawDisplayName;
@@ -1711,9 +1724,9 @@ export function extractModelSteps(rawSteps = [], generatorMetadata = []) {
       resolvedDisplayName = 'Orchestrator Worker (Helium)';
     } else if (isNeonWorkerStep && isGenericWorkerDisplay) {
       resolvedDisplayName = 'Orchestrator Worker (Neon)';
-    } else if (isHydrogenWorkerStep && isGenericWorkerDisplay) {
+    } else if (isExplicitHydrogenWorkerSlug && isGenericWorkerDisplay) {
       resolvedDisplayName = 'Orchestrator Worker (Hydrogen)';
-    } else if (hasExplicitWorkerResponse && isGenericWorkerDisplay) {
+    } else if ((hasExplicitWorkerResponse || isM669PlaceholderWorker) && isGenericWorkerDisplay) {
       resolvedDisplayName = '';
     } else if (isExecWorkerStep && isLeakedPlannerOrchDisplay) {
       // 非 Hydrogen 执行模型（如 Neon / Claude Worker）若继承了主编排器展示名，清空以交由自身模型身份解析
