@@ -21912,7 +21912,7 @@ if (
 !force &&
 !forceRefreshQuota &&
 fetchKey === lastAccountFetchKey &&
-nowMs - lastAccountFetchAtMs < 5000
+nowMs - lastAccountFetchAtMs < 2000
 ) {
 return;
 }

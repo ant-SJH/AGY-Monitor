@@ -30,7 +30,7 @@ const MAX_STEP_DURATION_MS = 15 * 60_000;
 const STEP_OWNER_RETENTION_MS = 45 * 86_400_000;
 const OBSERVE_STEPS_THROTTLE_MS = 2_500;
 const AUTO_FORCE_QUOTA_INTERVAL_MS = 5 * 60_000;
-const QUOTA_LOCAL_CACHE_TTL_MS = 10_000;
+const QUOTA_LOCAL_CACHE_TTL_MS = 2_000;
 const RESET_REBOUND_THRESHOLD = 0.02;
 const RESET_EXPIRY_GRACE_MS = 3_000;
 const MIN_FRACTION_FOR_EST = 0.005;
@@ -482,7 +482,12 @@ export function observeCurrentAccountSteps(cacheStore, resolveStepModel = null, 
     if (!rawCascadeId || !entry || !Array.isArray(entry.steps) || entry.steps.length === 0) continue;
     const cascadeHash = sha256HexLocal(String(rawCascadeId).trim().toLowerCase()).slice(0, 32);
     for (const st of entry.steps) {
-      if (!st || !st.isComplete) continue;
+      if (!st) continue;
+      const hasUsage =
+        Number(st.inputTokens || 0) > 0 ||
+        Number(st.cacheReadTokens || 0) > 0 ||
+        Number(st.outputTokens || 0) > 0;
+      if (!st.isComplete && !hasUsage) continue;
       const stepIndex = Number(st.stepIndex);
       const createdAtMs = Math.floor(Number(st.createdAtMs || 0));
       if (!Number.isInteger(stepIndex) || stepIndex < 0 || createdAtMs <= 0) continue;
