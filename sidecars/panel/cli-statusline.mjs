@@ -19,7 +19,7 @@
  * - `node sidecars/panel/cli-statusline.mjs --uninstall`
  */
 
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +73,8 @@ import { normalizePathForWorkspaceMatch } from './shared/workspace-uri.mjs';
 
 const CLI_RUNNING_STALE_MS = 10 * 60 * 1000;
 const SNAPSHOT_LIVE_RUNNING_TTL_MS = 20 * 1000;
+const CLI_TAIL_THRESHOLD_BYTES = 256 * 1024 * 1024;
+const MAX_CLI_SESSION_MEMOS = 8;
 
 function loadFreshestCliStatusSnapshot(geminiBase) {
   if (String(process.env.USAGE_MONITOR_DATA_DIR || '').trim()) {
@@ -329,6 +331,34 @@ function trimEmptySigMemo(mapObj) {
   return trimmed;
 }
 
+function readCliTrajectory(path, options, walInfo = computeSqliteWalSig(path)) {
+  return readLocalSqliteTrajectory(path, {
+    ...options,
+    statuslineTail: walInfo.totalBytes >= CLI_TAIL_THRESHOLD_BYTES,
+  });
+}
+
+// Separate files keep simultaneous CLI processes from overwriting each other's results.
+function sessionMemoPath(dir, cid) {
+  return UUID_STRICT_RE.test(cid) ? join(dir, cid + '.json') : '';
+}
+
+function saveSessionMemo(dir, path, data) {
+  if (!path) return;
+  const isNew = !existsSync(path);
+  if (!saveJson(path, data) || !isNew) return;
+  try {
+    const files = readdirSync(dir)
+      .filter(name => name.endsWith('.json') && UUID_STRICT_RE.test(name.slice(0, -5)))
+      .map(name => join(dir, name))
+      .map(file => ({ file, time: statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0 }));
+    files.sort((a, b) => b.time - a.time || a.file.localeCompare(b.file));
+    for (const { file } of files.slice(MAX_CLI_SESSION_MEMOS)) unlinkSync(file);
+  } catch {
+    // Another statusline may have already pruned an old entry.
+  }
+}
+
 /**
  * 解析当前 CLI 窗口对应的本地 `.db`（或降级 `.pb` + `transcript.jsonl`）会话轨迹并计算最新测速、延迟、缓存与成本指标。
  *
@@ -382,18 +412,17 @@ export function resolveCliLocalSessionMetrics({
   if (!existsSync(convDir)) return emptyMetrics;
 
   const effectiveDataDir = String(process.env.USAGE_MONITOR_DATA_DIR || '').trim() || DATA_DIR;
-  const cliTrajMemoFile = join(effectiveDataDir, 'cli-statusline-traj-memo.json');
-  const prevMemo = loadJson(cliTrajMemoFile, null);
+  const memoDir = join(effectiveDataDir, 'cli-statusline-memos');
+  const emptyMemoFile = join(memoDir, 'empty.json');
+  const emptySigs = loadJson(emptyMemoFile, {});
   const emptySigState = {
-    prev:
-      prevMemo && typeof prevMemo.emptySigs === 'object' && prevMemo.emptySigs !== null
-        ? prevMemo.emptySigs
-        : {},
-    next:
-      prevMemo && typeof prevMemo.emptySigs === 'object' && prevMemo.emptySigs !== null
-        ? { ...prevMemo.emptySigs }
-        : {},
+    prev: emptySigs || {},
+    next: { ...emptySigs },
     dirty: false,
+  };
+  const finish = metrics => {
+    if (emptySigState.dirty) saveJson(emptyMemoFile, trimEmptySigMemo(emptySigState.next));
+    return metrics;
   };
   const readCandidate = ({ cid, dbPath, pbPath }, automatic) => readCliTargetMetrics({
     cliRoot,
@@ -408,14 +437,13 @@ export function resolveCliLocalSessionMetrics({
     freshRunningRootIds,
     runningFamilyIds,
     subagentsByRoot,
-    cliTrajMemoFile,
-    prevMemo,
+    memoDir,
     emptySigState,
     automatic,
   });
   if (requestedCid) {
     const explicitMetrics = readCandidate({ cid: requestedCid }, false);
-    if (explicitMetrics) return explicitMetrics;
+    if (explicitMetrics) return finish(explicitMetrics);
     if (explicitRequestedCid) return emptyMetrics;
   }
 
@@ -427,7 +455,7 @@ export function resolveCliLocalSessionMetrics({
   const workspaceIds = new Set(findConversationIdsByWorkspaceFts(cliRoot, effectiveCwd));
   for (const cid of workspaceIds) {
     const metrics = readCandidate({ cid }, true);
-    if (metrics) return metrics;
+    if (metrics) return finish(metrics);
   }
   let candidates = [];
   try {
@@ -438,15 +466,9 @@ export function resolveCliLocalSessionMetrics({
   for (const candidate of candidates) {
     if (workspaceIds.has(candidate.cid)) continue;
     const metrics = readCandidate(candidate, true);
-    if (metrics) return metrics;
+    if (metrics) return finish(metrics);
   }
-  if (emptySigState.dirty) {
-    saveJson(cliTrajMemoFile, {
-      ...(prevMemo && typeof prevMemo === 'object' ? prevMemo : {}),
-      emptySigs: trimEmptySigMemo(emptySigState.next),
-    });
-  }
-  return emptyMetrics;
+  return finish(emptyMetrics);
 }
 
 function readCliTargetMetrics({
@@ -462,8 +484,7 @@ function readCliTargetMetrics({
   freshRunningRootIds,
   runningFamilyIds,
   subagentsByRoot,
-  cliTrajMemoFile,
-  prevMemo,
+  memoDir,
   emptySigState,
   automatic,
 }) {
@@ -502,6 +523,8 @@ function readCliTargetMetrics({
   }
 
   let { walInfo, dbMtimeMs, combinedSig } = fileSig;
+  let memoFile = sessionMemoPath(memoDir, targetCid);
+  let prevMemo = memoFile ? loadJson(memoFile, null) : null;
   const pricingCatalogSig = computeCliPricingCatalogSig();
   let targetMemoKey = combinedSig ? `v3::${targetCid}::${combinedSig}::${pricingCatalogSig}` : '';
   let memoMetrics = targetMemoKey && prevMemo?.targetKey === targetMemoKey ? prevMemo.metrics : null;
@@ -511,11 +534,11 @@ function readCliTargetMetrics({
   if (!memoMetrics) {
     const sqliteReadStatus = {};
     traj = walInfo.exists
-      ? readLocalSqliteTrajectory(dbPath, {
+      ? readCliTrajectory(dbPath, {
           cascadeId: targetCid,
           isRunning: runningFamilyIds.has(resolvedFamilyRootId) || runningFamilyIds.has(targetCid),
           statusOut: sqliteReadStatus,
-        })
+        }, walInfo)
       : null;
     if (walInfo.exists) {
       sqliteConfirmedEmptyOrReadable = Boolean(traj || sqliteReadStatus.confirmedEmpty);
@@ -528,7 +551,7 @@ function readCliTargetMetrics({
       const rootPb = join(convDir, `${rootCid}.pb`);
       const rootReadStatus = {};
       const rootTraj = existsSync(rootDb)
-        ? readLocalSqliteTrajectory(rootDb, { isRunning: true, statusOut: rootReadStatus })
+        ? readCliTrajectory(rootDb, { isRunning: true, statusOut: rootReadStatus })
         : null;
       if (rootTraj || existsSync(rootPb) || resolveCliTranscriptPath(cliRoot, rootCid)) {
         targetCid = rootCid;
@@ -542,6 +565,8 @@ function readCliTargetMetrics({
           pbPath
         ));
         sqliteConfirmedEmptyOrReadable = !walInfo.exists || Boolean(rootTraj || rootReadStatus.confirmedEmpty);
+        memoFile = sessionMemoPath(memoDir, targetCid);
+        prevMemo = memoFile ? loadJson(memoFile, null) : null;
         targetMemoKey = combinedSig
           ? `v3::${targetCid}::${combinedSig}::${pricingCatalogSig}`
           : '';
@@ -550,23 +575,28 @@ function readCliTargetMetrics({
       }
     }
     if (!memoMetrics) {
-      if (!traj?.steps?.length) traj = readCliTranscript(cliRoot, targetCid);
+      if (!traj?.partial && !traj?.steps?.length) traj = readCliTranscript(cliRoot, targetCid);
       if (traj) steps = extractModelSteps(traj.steps, traj.generatorMetadata || []);
     }
   }
 
   const targetIsRunning =
     runningFamilyIds.has(resolvedFamilyRootId) || runningFamilyIds.has(targetCid);
-  if (automatic && !targetIsRunning && !memoMetrics?.found && steps.length === 0) {
+  const partial = Boolean(memoMetrics?.partial || traj?.partial);
+  // A tool-only tail can follow earlier model steps. A window of filtered parent clones cannot
+  // establish ownership and must not mask a usable conversation or seed the empty-session cache.
+  const hasOwnTail = partial && Boolean(memoMetrics || traj?.steps?.length);
+  if (automatic && !targetIsRunning && !hasOwnTail && !memoMetrics?.found && steps.length === 0) {
     const familySubIds = subagentsByRoot.get(resolvedFamilyRootId) || subagentsByRoot.get(targetCid);
     const childHasSteps = familySubIds?.some((cid) => {
-      const sqliteTraj = readLocalSqliteTrajectory(join(convDir, `${cid}.db`), { cascadeId: cid });
+      const sqliteTraj = readCliTrajectory(join(convDir, `${cid}.db`), { cascadeId: cid });
+      if (sqliteTraj?.partial) return sqliteTraj.steps.length > 0;
       const childTraj = sqliteTraj?.steps?.length ? sqliteTraj : readCliTranscript(cliRoot, cid);
       return childTraj && extractModelSteps(childTraj.steps, childTraj.generatorMetadata || []).length > 0;
     });
     if (!childHasSteps) {
       if (
-        sqliteConfirmedEmptyOrReadable &&
+        !partial && sqliteConfirmedEmptyOrReadable &&
         targetCid === origCid &&
         !subagentsByRoot.has(origCid) &&
         initialFileSig.combinedSig &&
@@ -626,91 +656,39 @@ function readCliTargetMetrics({
     }
   }
 
-  if (memoMetrics) {
-    if (memoDirty || emptySigState.dirty) {
-      saveJson(cliTrajMemoFile, {
+  // Recompute live flags on every call, including cache hits.
+  function finishMetrics(metrics, persist) {
+    if (persist && targetMemoKey) {
+      saveSessionMemo(memoDir, memoFile, {
         targetKey: targetMemoKey,
-        metrics: memoMetrics,
-        otherWaiting: { ...prevOtherCache, ...nextOtherCache },
-        emptySigs: trimEmptySigMemo(emptySigState.next),
+        metrics,
+        otherWaiting: nextOtherCache,
       });
     }
-    const m = memoMetrics;
-    if (!m.found) {
-      return {
-        found: false,
-        cascadeId: targetCid,
-        dbMtimeMs,
-        runningRootCount,
-        runningSubCount,
-        targetIsRunning,
-        targetIsWaiting: Boolean(m.targetIsWaiting),
-        targetWaitingApprovalFresh: Boolean(
-          m.waitingApproval && dbMtimeMs > 0 && nowMs - dbMtimeMs <= CLI_RUNNING_STALE_MS
-        ),
-        otherLocalWaiting,
-      };
-    }
+    const { waitingApproval, ...result } = metrics;
     return {
-      found: true,
+      ...result,
       cascadeId: targetCid,
       dbMtimeMs,
-      stepCount: m.stepCount,
       runningRootCount,
       runningSubCount,
       targetIsRunning,
-      targetIsWaiting: Boolean(m.targetIsWaiting),
       targetWaitingApprovalFresh: Boolean(
-        m.waitingApproval && dbMtimeMs > 0 && nowMs - dbMtimeMs <= CLI_RUNNING_STALE_MS
+        waitingApproval && dbMtimeMs > 0 && nowMs - dbMtimeMs <= CLI_RUNNING_STALE_MS
       ),
       otherLocalWaiting,
-      tps: m.tps,
-      avgTps: m.avgTps,
-      ttft: m.ttft,
-      stepCost: m.stepCost,
-      sessionCost: m.sessionCost,
-      cacheHitPct: m.cacheHitPct,
-      latestPromptTokens: m.latestPromptTokens,
-      sessionTokens: m.sessionTokens,
-      latestAnomaly: m.latestAnomaly,
-      sessionAnomalyCount: m.sessionAnomalyCount,
-      latestModelHint: m.latestModelHint,
-      hasReportedLimit: m.hasReportedLimit,
-      usedPct: m.usedPct,
     };
   }
+  if (memoMetrics) return finishMetrics(memoMetrics, memoDirty);
 
   const targetLiveAct = traj?.steps?.length ? extractLiveActivity(traj.steps, true) : null;
-  const targetIsWaiting = Boolean(
-    targetLiveAct?.phase === 'waiting' || targetLiveAct?.waitingApproval
-  );
   const waitingApproval = Boolean(targetLiveAct?.waitingApproval);
-  const targetWaitingApprovalFresh = Boolean(
-    waitingApproval &&
-      dbMtimeMs > 0 &&
-      nowMs - dbMtimeMs <= CLI_RUNNING_STALE_MS
-  );
-
+  const targetIsWaiting = targetLiveAct?.phase === 'waiting' || waitingApproval;
   if (steps.length === 0) {
-    if (targetMemoKey && sqliteConfirmedEmptyOrReadable) {
-      saveJson(cliTrajMemoFile, {
-        targetKey: targetMemoKey,
-        metrics: { found: false, targetIsWaiting, waitingApproval },
-        otherWaiting: { ...prevOtherCache, ...nextOtherCache },
-        emptySigs: trimEmptySigMemo(emptySigState.next),
-      });
-    }
-    return {
-      found: false,
-      cascadeId: targetCid,
-      dbMtimeMs,
-      runningRootCount,
-      runningSubCount,
-      targetIsRunning,
-      targetIsWaiting,
-      targetWaitingApprovalFresh,
-      otherLocalWaiting,
-    };
+    return finishMetrics(
+      { found: false, partial, targetIsWaiting, waitingApproval },
+      sqliteConfirmedEmptyOrReadable && (!partial || hasOwnTail)
+    );
   }
 
   const resolveStepModel = createStepModelResolver(new Map());
@@ -796,8 +774,8 @@ function readCliTargetMetrics({
 
   const latestMetricIndex = steps.findLastIndex((step) => !step.isCompactionStep);
   const latestTps = roundMetric(findRecentStepTokPerSec(steps, (step) => speedMetric(step).value, latestMetricIndex));
-  const speedSum = summarizeSpeed(steps);
-  const ttftSum = summarizeTtft(steps);
+  const speedSum = partial ? null : summarizeSpeed(steps);
+  const ttftSum = partial ? null : summarizeTtft(steps);
   const totalPromptAll = totalInputTokens + totalCacheReadTokens;
   const sessionCacheHitPct =
     totalPromptAll > 0 ? +((totalCacheReadTokens / totalPromptAll) * 100).toFixed(1) : null;
@@ -808,57 +786,25 @@ function readCliTargetMetrics({
       : null;
   const computedMetrics = {
     found: true,
-    stepCount: steps.length,
+    partial,
+    stepCount: partial ? null : steps.length,
     targetIsWaiting,
     waitingApproval,
     tps: latestTps,
     avgTps: speedSum?.avgTokPerSec != null ? +speedSum.avgTokPerSec.toFixed(1) : null,
     ttft: latestTtft ?? ttftSum?.avgSec ?? null,
     stepCost: latestStepCostUsd,
-    sessionCost: hasPricedStep ? sessionCostUsd : null,
+    sessionCost: !partial && hasPricedStep ? sessionCostUsd : null,
     cacheHitPct: latestCacheHitPct ?? sessionCacheHitPct,
     latestPromptTokens,
-    sessionTokens: totalInputTokens + totalCacheReadTokens + totalOutputTokens,
+    sessionTokens: partial ? null : totalInputTokens + totalCacheReadTokens + totalOutputTokens,
     latestAnomaly,
-    sessionAnomalyCount,
+    sessionAnomalyCount: partial ? null : sessionAnomalyCount,
     latestModelHint,
     hasReportedLimit,
     usedPct: resolvedUsedPct,
   };
-  if (targetMemoKey) {
-    saveJson(cliTrajMemoFile, {
-      targetKey: targetMemoKey,
-      metrics: computedMetrics,
-      otherWaiting: { ...prevOtherCache, ...nextOtherCache },
-      emptySigs: trimEmptySigMemo(emptySigState.next),
-    });
-  }
-
-  return {
-    found: true,
-    cascadeId: targetCid,
-    dbMtimeMs,
-    stepCount: computedMetrics.stepCount,
-    runningRootCount,
-    runningSubCount,
-    targetIsRunning,
-    targetIsWaiting,
-    targetWaitingApprovalFresh,
-    otherLocalWaiting,
-    tps: computedMetrics.tps,
-    avgTps: computedMetrics.avgTps,
-    ttft: computedMetrics.ttft,
-    stepCost: computedMetrics.stepCost,
-    sessionCost: computedMetrics.sessionCost,
-    cacheHitPct: computedMetrics.cacheHitPct,
-    latestPromptTokens: computedMetrics.latestPromptTokens,
-    sessionTokens: computedMetrics.sessionTokens,
-    latestAnomaly: computedMetrics.latestAnomaly,
-    sessionAnomalyCount: computedMetrics.sessionAnomalyCount,
-    latestModelHint: computedMetrics.latestModelHint,
-    hasReportedLimit: computedMetrics.hasReportedLimit,
-    usedPct: computedMetrics.usedPct,
-  };
+  return finishMetrics(computedMetrics, sqliteConfirmedEmptyOrReadable);
 }
 
 /**
@@ -1111,20 +1057,19 @@ export function buildMergedCliCapsuleContext({
         ? Math.max(0, Math.min(100, Number(stdinUsedPct)))
         : localMetrics?.usedPct ?? snapActive?.usedPct ?? null;
 
-  const stdinTotalUsd = stdinData?.cost?.total_usd;
-  const sessionCost =
-    localMetrics?.sessionCost != null
-      ? localMetrics.sessionCost
-      : stdinTotalUsd != null && Number.isFinite(Number(stdinTotalUsd))
-        ? Number(stdinTotalUsd)
-        : null;
-
-  const stdinInTok = Number(stdinData?.context_window?.total_input_tokens);
-  const stdinOutTok = Number(stdinData?.context_window?.total_output_tokens);
-  const stdinSessionTokens =
-    Number.isFinite(stdinInTok) || Number.isFinite(stdinOutTok)
-      ? Math.max(0, (Number.isFinite(stdinInTok) ? stdinInTok : 0) + (Number.isFinite(stdinOutTok) ? stdinOutTok : 0))
-      : null;
+  // Missing fields must not turn into zero or replace complete same-session totals.
+  const stdinTotal = value => {
+    const n = typeof value === 'string' && value.trim() ? Number(value) : value;
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const source = extractConversationIdSourceFromStdin(stdinData);
+  const totals = localMetrics?.partial && source.explicit && source.cid !== targetCid ? null : stdinData;
+  const sessionCost = localMetrics?.sessionCost ?? stdinTotal(totals?.cost?.total_usd);
+  const stdinInTok = stdinTotal(totals?.context_window?.total_input_tokens);
+  const stdinOutTok = stdinTotal(totals?.context_window?.total_output_tokens);
+  const stdinSessionTokens = stdinInTok != null && stdinOutTok != null
+    ? stdinInTok + stdinOutTok
+    : null;
 
   const localStepNewerThanSnap = Boolean(
     localMetrics?.found &&
@@ -1146,11 +1091,11 @@ export function buildMergedCliCapsuleContext({
   const hasTelemetry = Boolean(
     stdinData || localMetrics?.found || snapActive
   );
-  const resolvedStepCount = localMetrics?.found
-    ? Number(localMetrics.stepCount || 0)
+  const resolvedStepCount = localMetrics?.found && localMetrics.stepCount != null
+    ? Number(localMetrics.stepCount)
     : snapActive?.stepCount != null
       ? Number(snapActive.stepCount)
-      : stdinData
+      : stdinData && !localMetrics?.partial
         ? 0
         : undefined;
 
@@ -1173,7 +1118,7 @@ export function buildMergedCliCapsuleContext({
       localMetrics?.sessionTokens ?? stdinSessionTokens ?? snapActive?.totalTokens ?? null,
     latestAnomaly: localMetrics?.latestAnomaly ?? snapLatestAnomaly,
     sessionAnomalyCount:
-      localMetrics?.sessionAnomalyCount ?? snapActive?.sessionAnomalyCount ?? 0,
+      localMetrics?.sessionAnomalyCount ?? snapActive?.sessionAnomalyCount ?? (localMetrics?.partial ? null : 0),
   };
 }
 

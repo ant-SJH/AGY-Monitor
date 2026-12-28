@@ -1943,7 +1943,7 @@ function hasContextBreakdownPayload(chat) {
  * 自动过滤分叉/旁路提问克隆自父会话的步骤（`originCid !== cascadeId`），并按需解码末尾上下文拆解。
  *
  * @param {string} dbFilePath
- * @param {{ cascadeId?: string, isRunning?: boolean }} [options={}]
+ * @param {{ cascadeId?: string, isRunning?: boolean, statuslineTail?: boolean, statusOut?: object }} [options={}]
  */
 export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
   if (!dbFilePath || !existsSync(dbFilePath)) return null;
@@ -1959,7 +1959,8 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
       normCid = stem;
     }
   }
-  const isRunning = Boolean(options?.isRunning);
+  const tail = Boolean(options?.statuslineTail);
+  const isRunning = tail || Boolean(options?.isRunning);
 
   try {
     return withReadOnlySqliteDb(dbFilePath, (db) => {
@@ -2005,7 +2006,7 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
 
       let forkParentConversationId = '';
       try {
-        const refRows = db.prepare('SELECT idx, data FROM parent_references ORDER BY idx ASC').all();
+        const refRows = tail ? [] : db.prepare('SELECT idx, data FROM parent_references ORDER BY idx ASC').all();
         for (const refRow of refRows || []) {
           const refBuf = toUint8Array(refRow?.data);
           if (!refBuf || refBuf.length === 0) continue;
@@ -2027,7 +2028,13 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
         // 兼容未包含 parent_references 表的库
       }
 
-      const genRows = db.prepare('SELECT idx, data FROM gen_metadata ORDER BY idx ASC').all();
+      // Read one extra row to distinguish an incomplete window from a complete short session.
+      const genRows = tail
+        ? db.prepare('SELECT idx, data FROM gen_metadata ORDER BY idx DESC LIMIT 49').all()
+        : db.prepare('SELECT idx, data FROM gen_metadata ORDER BY idx ASC').all();
+      let partial = tail && genRows.length > 48;
+      if (partial) genRows.pop();
+      if (tail) genRows.reverse();
       const ownGenRecords = [];
       let rootConversationId = trajectoryMetadata.rootConversationId || '';
       let parentConversationId = trajectoryMetadata.parentConversationId || '';
@@ -2097,9 +2104,14 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
         }
       }
 
-      const stepRows = db
-        .prepare('SELECT idx, step_type, status, metadata FROM steps ORDER BY idx ASC')
-        .all();
+      const stepRows = tail
+        ? db.prepare('SELECT idx, step_type, status, metadata FROM steps ORDER BY idx DESC LIMIT 65').all()
+        : db.prepare('SELECT idx, step_type, status, metadata FROM steps ORDER BY idx ASC').all();
+      if (tail && stepRows.length > 64) {
+        partial = true;
+        stepRows.pop();
+      }
+      if (tail) stepRows.reverse();
       const ownStepRecords = [];
       for (const row of stepRows || []) {
         const idx = Number.isFinite(Number(row?.idx)) ? Number(row.idx) : ownStepRecords.length;
@@ -2150,8 +2162,7 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
             rec.stepTypeNum === 91 ||
             (rec.stepTypeNum === 132 && isGenerateImageToolName(rec.metadata?.toolCall?.name));
           if (
-            rec.stepTypeNum === 14 ||
-            rec.stepTypeNum === 15 ||
+            (!tail && (rec.stepTypeNum === 14 || rec.stepTypeNum === 15)) ||
             rec.stepTypeNum === 17 ||
             (isChildTrajectory && rec.stepTypeNum === 101) ||
             isInvSub ||
@@ -2258,7 +2269,7 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
         steps.push(stepObj);
       }
 
-      if (steps.length === 0 && generatorMetadata.length === 0 && !isSideQuestion) {
+      if (!partial && steps.length === 0 && generatorMetadata.length === 0 && !isSideQuestion) {
         if (options?.statusOut && typeof options.statusOut === 'object') {
           options.statusOut.confirmedEmpty = true;
         }
@@ -2275,6 +2286,7 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
         cascadeId: normCid,
         numTotalSteps: steps.length,
         rawTableStepCount: stepRows.length,
+        ...(partial ? { partial: true } : {}),
         trajectoryType,
         isSideQuestion,
         forkParentConversationId,

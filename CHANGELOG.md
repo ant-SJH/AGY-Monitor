@@ -2,6 +2,20 @@
 
 All notable changes to **AGY Monitor** are documented in this file.
 
+## [Unreleased]
+
+### 更新内容
+
+1. **减少 CLI 状态栏超时**：超大对话只读取近期步骤，累计数据优先取自 CLI 或同会话快照。多个窗口各自缓存，互不覆盖。
+
+感谢 [@followcat](https://github.com/followcat) 在 [#8](https://github.com/infinitex233/AGY-Monitor/pull/8) 中定位性能瓶颈并贡献 SQLite 读取优化和测试用例。
+
+### What's Changed
+
+1. **Reduced CLI statusline timeouts**: Very large sessions read only recent steps and use CLI totals or a matching snapshot when available. Separate session caches prevent competing windows from overwriting each other.
+
+Thanks to [@followcat](https://github.com/followcat) for diagnosing the slowdown and contributing SQLite optimizations and tests in [#8](https://github.com/infinitex233/AGY-Monitor/pull/8).
+
 ## [1.4.0] - 2026-12
 
 ### 更新内容

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtempSync, mkdirSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -725,6 +725,179 @@ test('persistTrajectoryCacheIfNeeded throttles RUNNING disk writes to 30s and fl
   assert.equal(h.hasPendingTrajectoryCacheSave(), false);
   assert.equal(h.listCachedTrajectoryEntries().length, 0);
   assert.deepEqual(h.state.saves.at(-1).data, {});
+});
+
+function statuslineFixture(t) {
+  const cliRoot = mkdtempSync(join(tmpdir(), 'agy-cli-tail-'));
+  const dataDir = join(cliRoot, 'data');
+  const convDir = join(cliRoot, 'conversations');
+  mkdirSync(convDir);
+  const prev = process.env.USAGE_MONITOR_DATA_DIR;
+  process.env.USAGE_MONITOR_DATA_DIR = dataDir;
+  t.after(() => {
+    if (prev === undefined) delete process.env.USAGE_MONITOR_DATA_DIR;
+    else process.env.USAGE_MONITOR_DATA_DIR = prev;
+    rmSync(cliRoot, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  function create(cid, count) {
+    const path = join(convDir, cid + '.db');
+    const db = new DatabaseSync(path);
+    try {
+      db.exec(`
+        PRAGMA journal_mode = WAL;
+        CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB);
+        CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);
+        BEGIN;
+      `);
+      const step = db.prepare('INSERT INTO steps VALUES (?, 15, 3, ?, ?)');
+      const gen = db.prepare('INSERT INTO gen_metadata VALUES (?, ?)');
+      for (let i = 0; i < count; i++) {
+        const createdSec = 1796000000 + i * 8;
+        step.run(i, encodeStepMeta({
+          stepIndex: i, createdSec, finishedSec: createdSec + 6, modelEnumInt: 1535,
+          inputTokens: 1000, cacheReadTokens: 40000, outputTokens: 500,
+        }), encodePlannerResponsePayload('ok'));
+        gen.run(i, encodeGenMeta({
+          stepIndex: i, cascadeId: cid, responseModel: 'gemini-4-neon-xhigh',
+          modelDisplayName: 'Gemini Neon (XHigh)', maxContextTokens: 512000,
+        }));
+      }
+      db.exec('COMMIT');
+    } finally {
+      db.close();
+    }
+    return path;
+  }
+  return { cliRoot, dataDir, create, DatabaseSync };
+}
+
+test('CLI limits oversized SQLite reads and never substitutes tail metrics for session totals', t => {
+  const { cliRoot, create, DatabaseSync } = statuslineFixture(t);
+  const cid = '11111111-2222-4333-8444-555555555555';
+  const path = create(cid, 460);
+  const read = () => resolveCliLocalSessionMetrics({ cliRoot, stdinData: { cascade_id: cid } });
+  const full = read();
+  assert.equal(full.stepCount, 460);
+  assert.equal(full.sessionTokens, 460 * 41500);
+  assert.ok(full.sessionCost > 0);
+  // Extend the file without allocating a giant protobuf fixture.
+  truncateSync(path, 256 * 1024 * 1024);
+  const tail = readLocalSqliteTrajectory(path, { statuslineTail: true });
+  assert.equal(tail.steps.length, 64);
+  assert.equal(tail.steps[0].idx, 396);
+  assert.equal(tail.steps[0].plannerResponse, undefined);
+  assert.equal(tail.generatorMetadata.length, 48);
+  assert.equal(readLocalSqliteTrajectory(path).steps.length, 460);
+  const localMetrics = read();
+  assert.deepEqual(read(), localMetrics);
+  assert.equal(localMetrics.tps, 100);
+  assert.equal(localMetrics.ttft, 1);
+  assert.equal(localMetrics.cacheHitPct, 97.6);
+  assert.equal(localMetrics.stepCost, full.stepCost);
+  for (const field of ['stepCount','sessionCost','sessionTokens','avgTps','sessionAnomalyCount']) {
+    assert.equal(localMetrics[field], null, field);
+  }
+  const stdinData = {
+    cascade_id: cid, cost: { total_usd: 12.34 },
+    context_window: { total_input_tokens: 95000, total_output_tokens: 5000 },
+  };
+  const snapshot = {
+    updatedAtMs: Date.now(),
+    activeConversation: { cascadeId: cid, stepCount: 460, avgTokPerSec: 99.5, sessionCostUsd: 9, totalTokens: 999 },
+  };
+  const merged = buildMergedCliCapsuleContext({ localMetrics, stdinData, snapshot });
+  assert.equal(merged.sessionCost, 12.34);
+  assert.equal(merged.sessionTokens, 100000);
+  assert.equal(merged.stepCount, 460);
+  assert.equal(merged.avgTps, 99.5);
+  assert.equal(buildMergedCliCapsuleContext({ localMetrics, snapshot }).sessionTokens, 999);
+  for (const input of [null, 700]) {
+    const incomplete = buildMergedCliCapsuleContext({
+      localMetrics, snapshot,
+      stdinData: { cost: { total_usd: ' ' }, context_window: { total_input_tokens: input, total_output_tokens: null } },
+    });
+    assert.equal(incomplete.sessionTokens, 999);
+    assert.equal(incomplete.sessionCost, 9);
+  }
+  const zero = buildMergedCliCapsuleContext({
+    localMetrics, snapshot,
+    stdinData: { cost: { total_usd: 0 }, context_window: { total_input_tokens: '0', total_output_tokens: 0 } },
+  });
+  assert.equal(zero.sessionCost, 0);
+  assert.equal(zero.sessionTokens, 0);
+  const child = buildMergedCliCapsuleContext({
+    localMetrics, snapshot,
+    stdinData: { ...stdinData, cascade_id: '21111111-2222-4333-8444-555555555555' },
+  });
+  assert.equal(child.sessionCost, 9);
+  assert.equal(child.sessionTokens, 999);
+  snapshot.activeConversation.cascadeId = 'different';
+  const absent = buildMergedCliCapsuleContext({ localMetrics, stdinData: { cascade_id: cid }, snapshot });
+  assert.equal(absent.sessionCost, null);
+  assert.equal(absent.stepCount, undefined);
+  assert.equal(absent.sessionAnomalyCount, null);
+  const writer = new DatabaseSync(path);
+  try {
+    writer.prepare('UPDATE steps SET metadata=? WHERE idx=459').run(encodeStepMeta({
+      stepIndex: 459, createdSec: 1796004000, finishedSec: 1796004006,
+      modelEnumInt: 1535, inputTokens: 1000, outputTokens: 900,
+    }));
+    assert.equal(read().tps, 180, 'uncheckpointed WAL invalidates the tail memo');
+    writer.exec('DELETE FROM steps WHERE idx>=4; DELETE FROM gen_metadata WHERE idx>=4');
+    assert.equal(read().stepCount, 4, 'complete short history after rewind restores totals');
+  } finally {
+    writer.close();
+  }
+});
+
+test('CLI automatic selection skips a large side question containing only cloned parent steps', t => {
+  const { cliRoot, create, DatabaseSync } = statuslineFixture(t);
+  const parent = '11111111-2222-4333-8444-555555555555';
+  const side = '22222222-2222-4333-8444-555555555555';
+  const parentPath = create(parent, 1);
+  const sidePath = create(side, 65);
+  const db = new DatabaseSync(sidePath);
+  try {
+    db.exec(`
+      CREATE TABLE trajectory_meta (trajectory_id TEXT, cascade_id TEXT, trajectory_type INTEGER, source INTEGER);
+      DELETE FROM gen_metadata;
+    `);
+    db.prepare('INSERT INTO trajectory_meta VALUES (?, ?, 22, 17)').run(side, side);
+    db.prepare('UPDATE steps SET metadata=?').run(encodeStepMeta({
+      createdSec: 1796000000, stepIndex: 0, originCascadeId: parent, inputTokens: 1000,
+    }));
+  } finally {
+    db.close();
+  }
+  truncateSync(sidePath, 256 * 1024 * 1024);
+  utimesSync(parentPath, 100, 100);
+  assert.equal(readLocalSqliteTrajectory(sidePath, { statuslineTail: true }).isSideQuestion, true);
+  const explicit = resolveCliLocalSessionMetrics({ cliRoot, stdinData: { cascade_id: side } });
+  assert.equal(explicit.found, false);
+  assert.equal(explicit.cascadeId, side);
+  const automatic = resolveCliLocalSessionMetrics({ cliRoot });
+  assert.equal(automatic.cascadeId, parent);
+  assert.equal(automatic.found, true);
+});
+
+test('CLI concurrent processes keep independent, bounded session memos', async t => {
+  const { cliRoot, dataDir, create } = statuslineFixture(t);
+  const ids = Array.from({ length: 9 }, (_, i) => '21111111-2222-4333-8444-55555555555' + i);
+  ids.forEach((cid, i) => create(cid, i + 1));
+  const url = new URL('../cli-statusline.mjs', import.meta.url).href;
+  const run = promisify(execFile);
+  await Promise.all(ids.slice(0, 8).map(cid => run(process.execPath, ['--input-type=module', '-e', `
+    import { resolveCliLocalSessionMetrics } from ${JSON.stringify(url)};
+    resolveCliLocalSessionMetrics({cliRoot: process.argv[1], stdinData: {cascade_id: process.argv[2]}});
+  `, cliRoot, cid], { windowsHide: true })));
+  const dir = join(dataDir, 'cli-statusline-memos');
+  for (const [i, cid] of ids.slice(0, 8).entries()) {
+    const memo = JSON.parse(readFileSync(join(dir, cid + '.json'), 'utf8'));
+    assert.equal(memo.metrics.stepCount, i + 1);
+  }
+  resolveCliLocalSessionMetrics({ cliRoot, stdinData: { cascade_id: ids[8] } });
+  assert.equal(readdirSync(dir).length, 8);
 });
 
 test('SQLite trajectory reader scans backwards past trailing plannerConfig-only gen_metadata rows to preserve pre-compaction tokenBreakdown', (t) => {
