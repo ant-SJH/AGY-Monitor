@@ -14,7 +14,7 @@
  * - `--preset compact|balanced|full`
  * - `--multi` / `--no-multi`（开关多会话计数指示）
  * - `--anomaly` / `--no-anomaly`（开关最近一步异常角标）
- * - `--lang zh-CN|en-US|auto`、`--no-color`
+ * - `--no-color`
  * - `node sidecars/panel/cli-statusline.mjs --install [--preset full --no-multi ...]`
  * - `node sidecars/panel/cli-statusline.mjs --uninstall`
  */
@@ -822,7 +822,6 @@ export function parseCliStatusLineArgs(argv = []) {
     preset: '',
     showMultiSession: null,
     showAnomaly: null,
-    language: '',
     noColor: false,
     style: '',
     json: false,
@@ -852,7 +851,7 @@ export function parseCliStatusLineArgs(argv = []) {
     else if (flag === '--no-multi' || flag === '--hide-multi') out.showMultiSession = false;
     else if (flag === '--anomaly' || flag === '--show-anomaly') out.showAnomaly = true;
     else if (flag === '--no-anomaly' || flag === '--hide-anomaly') out.showAnomaly = false;
-    else if (flag === '--lang') out.language = readVal();
+    else if (flag === '--lang') readVal(); // Ignore legacy language overrides.
     else if (flag === '--no-color') out.noColor = true;
   }
   return out;
@@ -874,7 +873,6 @@ export function buildPersistableStatusLineFlags(parsed) {
   else if (parsed.showMultiSession === true) parts.push('--multi');
   if (parsed.showAnomaly === false) parts.push('--no-anomaly');
   else if (parsed.showAnomaly === true) parts.push('--anomaly');
-  if (parsed.language) parts.push(`--lang ${parsed.language}`);
   if (parsed.noColor) parts.push('--no-color');
   return parts.join(' ');
 }
@@ -885,11 +883,10 @@ function formatCliStatusLineHelp() {
     '  --slots <list|auto>         Custom 1-6 slots (e.g. tps,ttft,cache_hit,session_cost,context)',
     '  --preset compact|balanced|full',
     '                              Built-in slot presets (3 / 5 / 6 slots)',
-    '  --style pill|bar|compact    Gauge style (24-bit pill / transparent bar / plain text)',
+    '  --style compact|pill|bar    Context style (default: compact)',
     '  --json                      Output single-line structured JSON snapshot for scripts/prompts',
     '  --multi / --no-multi        Show or hide running sessions indicator',
     '  --anomaly / --no-anomaly    Show or hide latest-step anomaly badge (! 503 / ! 429)',
-    '  --lang zh-CN|en-US|auto     Override display language',
     '  --no-color                  Disable ANSI colors',
     '  --install [flags...]        Install into ~/.gemini/antigravity-cli/settings.json',
     '  --uninstall                 Remove managed statusLine from CLI settings',
@@ -1013,14 +1010,10 @@ export function buildMergedCliCapsuleContext({
   const localCidLower = String(localMetrics?.cascadeId || '').toLowerCase();
   const localDbNewerThanSnap =
     Number(localMetrics?.dbMtimeMs || 0) > Number(snapshot?.updatedAtMs || 0);
+  const preferLocalWaiting = localCidLower && localMetrics?.found && localDbNewerThanSnap;
   let snapHasWaiting = false;
   if (snapLiveFresh) {
-    if (
-      Array.isArray(snapshot?.waitingCascadeIds) &&
-      localCidLower &&
-      localMetrics?.found &&
-      localDbNewerThanSnap
-    ) {
+    if (preferLocalWaiting && Array.isArray(snapshot?.waitingCascadeIds)) {
       // 本地 SQLite WAL 更新晚于桌面端快照时，当前 CLI 会话以本地 WAL 为准（恢复运行秒变绿），同时保留桌面端其他会话的等待态
       snapHasWaiting = snapshot.waitingCascadeIds.some(
         (id) => String(id || '').toLowerCase() && String(id || '').toLowerCase() !== localCidLower
@@ -1038,6 +1031,11 @@ export function buildMergedCliCapsuleContext({
       stdinData?.session_id ||
       ''
   ).toLowerCase();
+  const snapTargetWaiting = Boolean(
+    snapHasWaiting && !preferLocalWaiting && targetCid &&
+    Array.isArray(snapshot.waitingCascadeIds) &&
+    snapshot.waitingCascadeIds.some(id => String(id).toLowerCase() === targetCid)
+  );
   const activeConversation = snapshot?.activeConversation;
   const snapActive =
     snapLiveFresh &&
@@ -1103,6 +1101,10 @@ export function buildMergedCliCapsuleContext({
     hasTelemetry,
     stepCount: resolvedStepCount,
     isRunning: stdinIsRunning || stdinIsWaiting,
+    // Only infer the display state for this conversation. Keep --json's stdin status intact.
+    isGenerating: stdinIsRunning || Boolean(!agentState && targetCid &&
+      (localMetrics?.targetIsRunning || (!localStepNewerThanSnap && snapActive?.isRunning))),
+    isWaiting: stdinIsWaiting || localTargetWaiting || snapTargetWaiting,
     hasWaiting,
     runningCount,
     runningSubCount,
@@ -1219,7 +1221,6 @@ export async function runCliStatusLineMain(argv = process.argv.slice(2)) {
         ? cliArgs.showMultiSession
         : settings?.showTopbarMultiSession !== false,
     showAnomaly: cliArgs.showAnomaly !== null ? cliArgs.showAnomaly : true,
-    language: cliArgs.language || settings?.language,
     color: useColor,
     terminalWidth: Number.isFinite(terminalWidth) && terminalWidth > 0 ? terminalWidth : 0,
     cycleMode: typeof stdinData?.cycle_mode === 'string' ? stdinData.cycle_mode : '',

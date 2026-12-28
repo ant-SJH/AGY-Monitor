@@ -2131,7 +2131,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
     effort: 'high',
   });
 
-  // Capsule formatting: NO_COLOR renders compact plain text; 24-bit ANSI renders inline pill gauges (48;2;...m) with zero OSC
+  // Capsule formatting: English metrics even with Chinese desktop settings and no background by default
   const plainCapsule = h.formatCliStatusLineCapsule(
     {
       hasTelemetry: true,
@@ -2148,7 +2148,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
       color: false,
     }
   );
-  assert.equal(plainCapsule, '● 0 运行中   11.8s | 38.1 t/s | 上下文 17%');
+  assert.equal(plainCapsule, 'TTFT 11.8s │ ● 38.1 t/s │ Ctx 17%');
 
   const ansiCapsule = h.formatCliStatusLineCapsule(
     {
@@ -2166,15 +2166,15 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
       color: true,
     }
   );
-  assert.equal(/\x1b\[48;2;116;84;22m/.test(ansiCapsule), true, 'Emits warm amber 24-bit pill fill for warn context');
-  assert.equal(/\x1b\[48;2;36;40;50m/.test(ansiCapsule), true, 'Emits dark slate unfilled pill track');
+  assert.equal(/\x1b\[38;2;251;191;36m75%/.test(ansiCapsule), true, 'Warn context uses amber text');
+  assert.equal(/\x1b\[48;/.test(ansiCapsule), false, 'The default style has no background');
   assert.equal(/\x1b\]/.test(ansiCapsule), false, 'Contains zero OSC sequences so Bubble Tea width never breaks');
   assert.equal(
     ansiCapsule.replace(/\x1b\[[0-9;]*m/g, ''),
-    '● 2 运行中 · 1 子   1.3s | 68.4 t/s |  上下文 75% '
+    'TTFT 1.3s │ ● 68.4 t/s │ 2 active · 1 sub │ Ctx 75%'
   );
 
-  // Full 3-column single-line bar with left shortcuts, centered pill metrics, and right mode/model/effort
+  // Full 3-column single-line bar with left shortcuts, centered metrics, and right mode/model/effort
   const inlineBar120 = h.formatCliStatusLineCapsule(
     {
       hasTelemetry: true,
@@ -2195,17 +2195,17 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
       modelEffort: 'medium',
     }
   );
-  assert.equal(/\x1b\[48;2;36;72;128m/.test(inlineBar120), true, 'Context normal pill uses slate-blue fill');
+  assert.equal(/\x1b\[38;2;130;188;255m2%/.test(inlineBar120), true, 'Normal context uses blue text');
   const plainBar120 = inlineBar120.replace(/\x1b\[[0-9;]*m/g, '');
   assert.ok(plainBar120.startsWith('? for shortcuts  '), 'Keeps ? for shortcuts on the left');
   assert.ok(
-    plainBar120.includes('● 2 运行中   5.6s | 22.0 t/s |  上下文  2% '),
-    'Keeps compact pill gauges with right-aligned percentage and full chrome in 120 columns'
+    plainBar120.includes('TTFT 5.6s │ ● 22.0 t/s │ 2 active │ Ctx 2%'),
+    'Keeps compact metrics and full chrome in 120 columns'
   );
   assert.ok(plainBar120.endsWith('  auto · Gemini Hydrogen · medium'), 'Renders deduplicated mode · model · effort on the right');
   assert.equal(h.cliDisplayWidth(inlineBar120), 119, 'Fits cleanly within terminalWidth - 1 without wrapping');
 
-  // Compact 108-column terminal still fits full 3-column chrome AND pill gauges cleanly
+  // Compact 108-column terminal still fits full 3-column chrome and metrics cleanly
   const inlineBar108 = h.formatCliStatusLineCapsule(
     {
       hasTelemetry: true,
@@ -2229,8 +2229,8 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
   const plainBar108 = inlineBar108.replace(/\x1b\[[0-9;]*m/g, '');
   assert.ok(plainBar108.startsWith('? for shortcuts  '), 'Keeps ? for shortcuts at 108 columns');
   assert.ok(
-    plainBar108.includes('● 2 运行中   5.6s | 22.0 t/s |  上下文  2% '),
-    'Fits compact pill gauges and full chrome even at 108 columns'
+    plainBar108.includes('TTFT 5.6s │ ● 22.0 t/s │ 2 active │ Ctx 2%'),
+    'Fits compact metrics and full chrome even at 108 columns'
   );
   assert.ok(plainBar108.endsWith('  auto · Gemini Hydrogen · medium'), 'Keeps full right chrome at 108 columns');
   assert.equal(h.cliDisplayWidth(inlineBar108), 107, '108-col bar fits cleanly within terminalWidth - 1');
@@ -2257,7 +2257,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
     }
   );
   assert.ok(h.cliDisplayWidth(inlineBar80) <= 79, 'Narrow 80-col bar never overflows terminalWidth - 1');
-  assert.ok(inlineBar80.includes('5.6s | 22.0 t/s | 上下文 2%'));
+  assert.ok(inlineBar80.includes('TTFT 5.6s │ ● 22.0 t/s │ 2 active │ Ctx 2%'));
 
   // End-to-end filesystem + subprocess verification
   const tempRoot = mkdtempSync(fileURLToPath(new URL('./.cli-statusline-', import.meta.url)));
@@ -2403,7 +2403,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
       input: stdinPayload,
       encoding: 'utf8',
     }).trim();
-    assert.equal(capsuleOut, '● 0 运行中   1.8s | 46.5 t/s | 上下文 17%');
+    assert.equal(capsuleOut, 'TTFT 1.8s │ ● 46.5 t/s │ Ctx 17%');
 
     // Full 3-column single-line E2E with terminal_width + cycle_mode + model
     const emptySnapDir = join(tempRoot, 'empty-data');
@@ -2435,10 +2435,10 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
       input: fullLineStdin,
       encoding: 'utf8',
     }).replace(/\r?\n$/, '');
-    assert.equal(/\x1b\[48;2;/.test(fullLineOut), true, 'E2E ANSI output renders 24-bit pill background fill');
+    assert.equal(/\x1b\[48;2;/.test(fullLineOut), false, 'E2E defaults to foreground only');
     const plainFullLine = fullLineOut.replace(/\x1b\[[0-9;]*m/g, '');
     assert.ok(plainFullLine.startsWith('? for shortcuts  '));
-    assert.ok(plainFullLine.includes('● 1 运行中   1.8s | 46.5 t/s |  上下文  2% '));
+    assert.ok(plainFullLine.includes('TTFT 1.8s │ ● 46.5 t/s │ Ctx 2%'));
     assert.ok(plainFullLine.endsWith('  auto · Gemini Hydrogen · medium'));
     assert.equal(h.cliDisplayWidth(fullLineOut), 129);
 
@@ -2449,7 +2449,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
         input: stdinPayload,
         encoding: 'utf8',
       }).trim();
-      assert.equal(cmdCapsuleOut, '● 0 运行中   1.8s | 46.5 t/s | 上下文 17%');
+      assert.equal(cmdCapsuleOut, 'TTFT 1.8s │ ● 46.5 t/s │ Ctx 17%');
 
       const spaceDir = join(tempRoot, 'Dir With Spaces');
       mkdirSync(spaceDir, { recursive: true });
@@ -2465,7 +2465,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
         input: stdinPayload,
         encoding: 'utf8',
       }).trim();
-      assert.equal(autorunOut, '● 0 运行中   1.8s | 46.5 t/s | 上下文 17%');
+      assert.equal(autorunOut, 'TTFT 1.8s │ ● 46.5 t/s │ Ctx 17%');
     }
 
     // Verify compaction-line precedence: when local trajectory reports maxContextTokens (e.g. 512k),
@@ -2528,7 +2528,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
       encoding: 'utf8',
     }).trim();
     assert.ok(
-      limitOut.includes('上下文 92%'),
+      limitOut.includes('Ctx 92%'),
       `expected compaction-limit 92% instead of physical 42%, got: ${limitOut}`
     );
     assert.equal(limitOut.includes('42%'), false);
@@ -2537,8 +2537,8 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
       input: limitStdin,
       encoding: 'utf8',
     }).trim();
-    assert.equal(/\x1b\[48;2;124;42;48m/.test(limitAnsiOut), true, '92% compaction limit uses danger crimson pill');
-    assert.ok(limitAnsiOut.replace(/\x1b\[[0-9;]*m/g, '').includes(' 上下文 92% '));
+    assert.equal(/\x1b\[38;2;248;113;113m92%/.test(limitAnsiOut), true, '92% compaction limit uses red text');
+    assert.ok(limitAnsiOut.replace(/\x1b\[[0-9;]*m/g, '').includes('Ctx 92%'));
 
     // Verify real non-test.invalid buildTelemetryPayload writes cli-status-snapshot.json cleanly without throwing
     const builderUrl = new URL('../backend/telemetry-builder.mjs', import.meta.url).href;
@@ -2668,7 +2668,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
   assert.equal(parsedFlags.slotsRaw, 'tps,cache_hit,context');
   assert.equal(parsedFlags.showMultiSession, false);
   assert.equal(parsedFlags.showAnomaly, false);
-  assert.equal(parsedFlags.language, 'en-US');
+  assert.equal(parsedFlags.language, undefined);
   assert.equal(parsedFlags.noColor, true);
 
   // 4. Expanded agent_state detection (working / tool_use) with zero quota pools
@@ -2705,7 +2705,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
       color: false,
     }
   );
-  assert.equal(freshBar, '● 0 运行中   空闲 | 上下文 16%');
+  assert.equal(freshBar, '● Idle │ Ctx 16%');
 
   // 5b. Speed / cache / context slots in NO_COLOR and pill ANSI modes (zh-CN & en-US)
   const metricBarCtx = {
@@ -2722,9 +2722,10 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
       language: 'zh-CN',
       color: false,
     }),
-    '68.4 t/s | 缓 88% | 上下文 56%'
+    '● 68.4 t/s │ Cache 88% │ Ctx 56%'
   );
   const metricPillAnsi = h.formatCliStatusLineCapsule(metricBarCtx, {
+    gaugeStyle: 'pill',
     slots: ['tps', 'cache_hit', 'context'],
     showMultiSession: false,
     language: 'zh-CN',
@@ -2733,7 +2734,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
   assert.equal(/\x1b\[48;2;36;72;128m/.test(metricPillAnsi), true, '56% context uses blue pill fill');
   assert.equal(
     metricPillAnsi.replace(/\x1b\[[0-9;]*m/g, ''),
-    '68.4 t/s | 缓 88% |  上下文 56% '
+    '● 68.4 t/s │ Cache 88% │  Ctx 56% '
   );
   assert.equal(
     h.formatCliStatusLineCapsule(metricBarCtx, {
@@ -2742,7 +2743,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
       language: 'en-US',
       color: false,
     }),
-    'cache 88% | Ctx 56%'
+    'Cache 88% │ Ctx 56%'
   );
 
   // 5c. Local SQLite WAITING step immediately turns CLI dot amber even while Desktop snapshot is still false
@@ -2774,7 +2775,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
   });
   assert.ok(amberDotLine.includes('\x1b[38;2;251;191;36m● '), 'Waiting session dot must render amber SGR');
 
-  // Once local DB resumes (newer than stale Desktop snapshot), dot returns to green immediately
+  // A newer local DB supersedes the desktop waiting state.
   const resumedFromLocalDb = buildMergedCliCapsuleContext({
     stdinData: { agent_state: 'running' },
     localMetrics: {
@@ -2795,6 +2796,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
     },
   });
   assert.equal(resumedFromLocalDb.hasWaiting, false);
+  assert.equal(resumedFromLocalDb.isWaiting, false);
 
   // 5d. Official CLI stdin tool_confirmation_pending + subagents status/state filtering
   const pendingConfirmCtx = buildMergedCliCapsuleContext({
@@ -2851,7 +2853,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
   assert.equal(malformedOnlyStdinSubs.runningSubCount, 0);
   assert.equal(malformedOnlyStdinSubs.runningCount, 0);
 
-  // 6. Anomaly badge (toggleable via showAnomaly) + pill SGR & zero OSC
+  // 6. Anomaly badge (toggleable via showAnomaly) + foreground SGR & zero OSC
   const withAnom = h.formatCliStatusLineCapsule(
     {
       hasTelemetry: true,
@@ -2868,9 +2870,9 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
       color: true,
     }
   );
-  assert.equal(/\x1b\[48;2;36;72;128m/.test(withAnom), true);
+  assert.doesNotMatch(withAnom, /\x1b\[48;2;/);
   assert.equal(/\x1b\]/.test(withAnom), false);
-  assert.equal(withAnom.replace(/\x1b\[[0-9;]*m/g, ''), '● 1 运行中   44.2 t/s | 2.1s |  上下文 35%  | ! 503');
+  assert.equal(withAnom.replace(/\x1b\[[0-9;]*m/g, ''), '● 44.2 t/s │ TTFT 2.1s │ Ctx 35% │ ! 503');
 
   const withoutAnom = h.formatCliStatusLineCapsule(
     {
@@ -2889,7 +2891,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
       color: false,
     }
   );
-  assert.equal(withoutAnom, '● 1 运行中   44.2 t/s | 2.1s | 上下文 35%');
+  assert.equal(withoutAnom, '● 44.2 t/s │ TTFT 2.1s │ Ctx 35%');
 
   // 7. Narrow 72-column terminal progressively sheds lower-priority slots without wrapping
   const narrow72 = h.formatCliStatusLineCapsule(
@@ -2914,7 +2916,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
     }
   );
   assert.ok(h.cliDisplayWidth(narrow72) <= 71, `Expected <= 71 cols, got ${h.cliDisplayWidth(narrow72)}`);
-  assert.ok(narrow72.includes('上下文 34%'));
+  assert.ok(narrow72.includes('Ctx 34%'));
   assert.ok(narrow72.includes('48.2 t/s'));
 
   // 8. Subprocess E2E: inline flags & --install preserving custom flags
@@ -2954,7 +2956,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
 
     const inlineOut = execFileSync(
       process.execPath,
-      [statusLineScript, '--slots', 'tps,cache_hit,context', '--no-multi', '--lang', 'en-US'],
+      [statusLineScript, '--slots', 'tps,cache_hit,context', '--no-multi', '--lang', 'zh-CN'],
       {
         env,
         input: JSON.stringify({
@@ -2964,7 +2966,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
         encoding: 'utf8',
       }
     ).trim();
-    assert.equal(inlineOut, 'Idle | Ctx 19%');
+    assert.equal(inlineOut, '● Idle │ Ctx 19%');
 
     // 9. Runtime CLI installation & status detection (strictly gated on antigravity-cli dir) + forceReplaceCustom recovery
     const { ensureCliStatusLineConfigured, getCliStatusLineRuntimeStatus } = await import(
@@ -3611,6 +3613,59 @@ test('scope=conversation switches sessions with zero LS RPCs, preserves usageRev
   assert.equal(telemetryStore.getState().telemetry.activeConversation.recentSteps.length, 2);
 });
 
+test('CLI statusLine keeps compact English labels and colors only the metric values', async (t) => {
+  const { i18nStore, setI18nLanguage } = await import('../src/i18n/index.js');
+  const previous = i18nStore.getState().language;
+  t.after(() => setI18nLanguage(previous));
+  setI18nLanguage('zh-CN');
+  const { formatCliStatusLineCapsule: format } = await import('../backend/cli-statusline-config.mjs');
+  const { buildMergedCliCapsuleContext: merge } = await import('../cli-statusline.mjs');
+  const ctx = { tps: 96.4, ttft: 1.3, cacheHitPct: 92, sessionCost: 0.126, usedPct: 42, runningCount: 1 };
+  const options = { slots: 'balanced', language: 'zh-CN', color: false };
+  const plain = '● 96.4 t/s │ TTFT 1.3s │ Cache 92% │ $0.126 │ Ctx 42%';
+  assert.equal(format(ctx, options), plain);
+  const ansi = format(ctx, { ...options, color: true });
+  assert.equal(ansi.replace(/\x1b\[[0-9;]*m/g, ''), plain);
+  assert.doesNotMatch(ansi, /\x1b\[48;/);
+  const muted = '148;163;184', normal = '203;213;225', blue = '56;189;248';
+  const green = '52;211;153', amber = '251;191;36', red = '248;113;113';
+  for (const [key, field, cases] of [
+    ['tps', 'tps', [[19, red], [20, amber], [35, blue], [60, green]]],
+    ['avg_tps', 'avgTps', [[60, green]]],
+    ['ttft', 'ttft', [[17, normal], [18, amber], [30, red]]],
+    ['cache_hit', 'cacheHitPct', [[0, muted], [1, red], [30, amber], [65, blue], [85, green]]],
+    ['context', 'usedPct', [[69, '130;188;255'], [70, amber], [88, red]]],
+    ['cost', 'stepCost', [[0.14, normal], [0.15, amber], [0.30, red]]],
+    ['session_cost', 'sessionCost', [[1.24, normal]]],
+  ]) {
+    for (const [value, rgb] of cases) {
+      const line = format({ [field]: value }, { slots: [key] });
+      assert.equal(line.split('\x1b[38;2;').at(-1).split('m')[0], rgb, key + ' ' + value);
+    }
+  }
+  const status = { slots: ['tps'], color: false };
+  const snapshot = { updatedAtMs: Date.now(), hasWaiting: true, waitingCascadeIds: ['A'], runningCount: 1 };
+  const session = cascade_id => merge({ stdinData: { cascade_id }, snapshot });
+  assert.equal(format({ ...session('a'), tps: 80, hasTelemetry: true }, status), '● Waiting');
+  assert.equal(format(session('b'), status), '● Idle │ 1 active');
+  const stdinData = { cascade_id: 'a', context_window: { used_percentage: 10 } };
+  const localMetrics = { cascadeId: 'a', found: false, dbMtimeMs: snapshot.updatedAtMs + 1 };
+  const waiting = merge({ stdinData, localMetrics, snapshot });
+  const contextOnly = { slots: ['context'], color: false };
+  assert.equal(format(waiting, contextOnly), '● Waiting │ Ctx 10%');
+  assert.equal(format(waiting, { ...contextOnly, showMultiSession: false }), 'Ctx 10%');
+  const local = merge({ stdinData, localMetrics: { ...localMetrics, targetIsRunning: true } });
+  assert.equal(format(local, status), '● Generating');
+  const live = { updatedAtMs: Date.now(), runningCount: 1, activeConversation: { cascadeId: 'a', isRunning: true } };
+  assert.equal(format(merge({ stdinData, snapshot: live }), status), '● Generating');
+  assert.equal(format(merge({ stdinData: { cascade_id: 'b' }, snapshot: live }), status), '● Idle │ 1 active');
+  assert.equal(format(merge({ stdinData: { ...stdinData, agent_state: 'idle' }, snapshot: live }), status), '● Idle │ 1 active');
+  const busy = { isRunning: true, runningCount: 3, runningSubCount: 2 };
+  assert.equal(format(busy, status), '● Generating │ 3 active · 2 sub');
+  const latestAnomaly = { count: 1, primaryKind: 'rate_limit' };
+  assert.equal(format({ ...busy, latestAnomaly }, { ...status, showMultiSession: false }), '● Generating │ ! 429');
+});
+
 test('CLI statusLine supports --style pill|bar|compact switching, flag persistence, and --json snapshot output', async () => {
   const {
     buildCliJsonStatusOutput,
@@ -3624,7 +3679,7 @@ test('CLI statusLine supports --style pill|bar|compact switching, flag persisten
 
   assert.equal(normalizeCliStatusLineGaugeStyle('bar'), 'bar');
   assert.equal(normalizeCliStatusLineGaugeStyle('compact'), 'compact');
-  assert.equal(normalizeCliStatusLineGaugeStyle('unknown'), 'pill');
+  assert.equal(normalizeCliStatusLineGaugeStyle('unknown'), 'compact');
 
   const parsedArgs = parseCliStatusLineArgs([
     '--slots',
@@ -3686,8 +3741,8 @@ test('CLI statusLine supports --style pill|bar|compact switching, flag persisten
   });
   assert.doesNotMatch(compactOut, /\x1b\[48;2;/);
   assert.doesNotMatch(compactOut, /[█⢕]/);
-  assert.match(compactOut, /上下文.*42%/);
-  assert.match(compactOut, /缓.*89%/);
+  assert.match(compactOut, /Ctx.*42%/);
+  assert.match(compactOut, /Cache.*89%/);
 
   // 4. Structured JSON output includes model, speed, and context without quotas
   const jsonSnap = buildCliJsonStatusOutput(slotCtx, {

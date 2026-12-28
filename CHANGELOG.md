@@ -2,19 +2,25 @@
 
 All notable changes to **AGY Monitor** are documented in this file.
 
-## [Unreleased]
+## [1.4.1] - 2026-12
 
 ### 更新内容
 
 1. **减少 CLI 状态栏超时**：超大对话只读取近期步骤，累计数据优先取自 CLI 或同会话快照。多个窗口各自缓存，互不覆盖。
+2. **精简 CLI 状态栏**：统一使用英文短标签，默认背景透明。速度、首字延迟、缓存命中率、上下文占用和单步费用按数值变色。桌面端语言不变。
+3. **区分多会话状态**：空闲时显示 `Idle`，开始生成时显示 `Generating`。仅当前会话等待审批时显示 `Waiting`。
 
 感谢 [@followcat](https://github.com/followcat) 在 [#8](https://github.com/infinitex233/AGY-Monitor/pull/8) 中定位性能瓶颈并贡献 SQLite 读取优化和测试用例。
 
 ### What's Changed
 
 1. **Reduced CLI statusline timeouts**: Very large sessions read only recent steps and use CLI totals or a matching snapshot when available. Separate session caches prevent competing windows from overwriting each other.
+2. **Simplified CLI statusline**: Short English labels and a transparent background highlight color-coded speed, time to first token, cache hit rate, context usage, and step cost. Desktop language settings stay unchanged.
+3. **Clearer session status**: The CLI shows `Idle` when inactive and `Generating` while generation starts. Only the session awaiting approval shows `Waiting`.
 
 Thanks to [@followcat](https://github.com/followcat) for diagnosing the slowdown and contributing SQLite optimizations and tests in [#8](https://github.com/infinitex233/AGY-Monitor/pull/8).
+
+[Full Changelog](https://github.com/infinitex233/AGY-Monitor/compare/v1.4.0...v1.4.1)
 
 ## [1.4.0] - 2026-12
 
