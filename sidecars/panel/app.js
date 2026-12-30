@@ -1279,6 +1279,8 @@ const FORK_I18N_MESSAGES_ZH_CN = Object.freeze({
 'cons.acctCycleIdle': '已用 $0.00',
 'cons.acctSrcDelta': '按本周期实时斜率 Δ{usd} / Δ{pct}% 推算',
 'cons.acctSrcWindow': '按本周期已用 {usd} / 已用 {pct}% 推算',
+'cons.acctSrcTeamWindow': '车队联合预测：车队本周期已用 {teamUsd}（本人 {selfUsd}） / 已用 {pct}%',
+'cons.acctTeamQuotaBadge': '车队联合 · {team}',
 'cons.acctNoData': '暂未获取到本周期额度',
 'nav.team': '车队',
 'team.title': '车队用量',
@@ -1358,6 +1360,8 @@ const FORK_I18N_MESSAGES_EN_US = Object.freeze({
 'cons.acctCycleIdle': 'Used $0.00',
 'cons.acctSrcDelta': 'Estimated from live slope Δ{usd} / Δ{pct}%',
 'cons.acctSrcWindow': 'Estimated from cycle spend {usd} / {pct}% used',
+'cons.acctSrcTeamWindow': 'Carpool joint estimate: Team used {teamUsd} (You {selfUsd}) / {pct}% used',
+'cons.acctTeamQuotaBadge': 'Team Joint · {team}',
 'cons.acctNoData': 'Quota data unavailable',
 'nav.team': 'Team',
 'team.title': 'Team Usage',
@@ -21864,7 +21868,13 @@ est.cycleCalls > 0
 : t('cons.acctCycleIdle')
 );
 const tip =
-est.estimateSource === 'delta'
+est.estimateSource === 'team_window'
+? t('cons.acctSrcTeamWindow', {
+teamUsd: formatUsd(est.teamCycleUsedUsd || 0),
+selfUsd: formatUsd(est.cycleUsedUsd || 0),
+pct: usedPct.toFixed(1),
+})
+: est.estimateSource === 'delta'
 ? t('cons.acctSrcDelta', {
 usd: formatUsd(est.deltaUsd || 0),
 pct: Number(est.deltaPct || 0).toFixed(1),
@@ -21884,9 +21894,14 @@ accountFilterEnabled && accountScopeData?.available && (gq?.fiveHour || gq?.week
 );
 patchAttr(panelEl, 'hidden', !showCard);
 if (!showCard) return;
-const tierText = accountScopeData.account?.tierName || accountScopeData.account?.tierShort || '';
-patchAttr(acctQuotaTierBadgeEl, 'hidden', !tierText);
-if (tierText) patchText(acctQuotaTierBadgeEl, tierText);
+const tierRaw = accountScopeData.account?.tierName || accountScopeData.account?.tierShort || '';
+const badgeText = gq?.teamScoped
+? t('cons.acctTeamQuotaBadge', {
+team: gq.teamName || t('nav.team'),
+})
+: tierRaw;
+patchAttr(acctQuotaTierBadgeEl, 'hidden', !badgeText);
+if (badgeText) patchText(acctQuotaTierBadgeEl, badgeText);
 renderQuotaColumn(quota5hCol, gq?.fiveHour || null);
 renderQuotaColumn(quotaWeekCol, gq?.weekly || null);
 }

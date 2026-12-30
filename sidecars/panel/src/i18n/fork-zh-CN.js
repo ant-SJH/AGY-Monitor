@@ -14,6 +14,8 @@ export const FORK_I18N_MESSAGES_ZH_CN = Object.freeze({
   'cons.acctCycleIdle': '已用 $0.00',
   'cons.acctSrcDelta': '按本周期实时斜率 Δ{usd} / Δ{pct}% 推算',
   'cons.acctSrcWindow': '按本周期已用 {usd} / 已用 {pct}% 推算',
+  'cons.acctSrcTeamWindow': '车队联合预测：车队本周期已用 {teamUsd}（本人 {selfUsd}） / 已用 {pct}%',
+  'cons.acctTeamQuotaBadge': '车队联合 · {team}',
   'cons.acctNoData': '暂未获取到本周期额度',
 
   // Team cloud sync & leaderboard

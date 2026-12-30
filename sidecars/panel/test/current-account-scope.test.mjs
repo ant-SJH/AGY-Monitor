@@ -480,3 +480,139 @@ test('detects mid-cycle Google quota reset (remainingFraction rebounds with same
   assert.ok(s2.geminiQuota.weekly.cycleUsedUsd > 5.9 && s2.geminiQuota.weekly.cycleUsedUsd < 6.1);
   assert.ok(s2.geminiQuota.weekly.estTotalUsd > 59 && s2.geminiQuota.weekly.estTotalUsd < 61);
 });
+
+test('carpool team linkage keeps own spend in cycleUsedUsd, predicts total from joint team spend, and honors cloud mid-cycle reset', async (t) => {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'agy-acct-carpool-'));
+  const stateFile = join(tmpDir, 'current_account_scope.json');
+  setCurrentAccountScopePathForTest(stateFile);
+  t.after(() => {
+    setCurrentAccountScopePathForTest('');
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const nowMs = Date.now();
+  const fhResetIso = new Date(nowMs + 3 * 3_600_000).toISOString();
+  const wkResetIso = new Date(nowMs + 5 * 86_400_000).toISOString();
+  const resolver = createStepModelResolver();
+
+  observeCurrentAccountUserStatus({
+    email: 'carpool-member@gmail.com',
+    userTier: { id: 'g1-ultra-tier', name: 'Google AI Ultra' },
+    cascadeModelConfigData: {
+      clientModelConfigs: [
+        {
+          modelId: 'gemini-4-neon-high',
+          label: 'Gemini 4 Neon (High)',
+          quotaInfo: { remainingFraction: 0.5, resetTime: fhResetIso },
+        },
+      ],
+    },
+  });
+
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const diskBefore = JSON.parse(readFileSync(stateFile, 'utf8'));
+  diskBefore.accountSwitchGuardMs = nowMs - 48 * 3_600_000;
+  writeFileSync(stateFile, JSON.stringify(diskBefore), 'utf8');
+
+  const steps = [
+    // Old pre-reset step (1 day ago): $12 -> should be dropped once cloud reports a mid-cycle reset 1h ago
+    {
+      stepIndex: 0,
+      createdAtMs: nowMs - 24 * 3_600_000,
+      isComplete: true,
+      modelKey: 'MODEL_PLACEHOLDER_M532',
+      responseModel: 'gemini-4-neon-high',
+      inputTokens: 2_000_000,
+      cacheReadTokens: 0,
+      outputTokens: 400_000, // $12
+    },
+    // Recent step inside current 5H & post-reset weekly (15m ago): $6 (not yet synced to cloud!)
+    {
+      stepIndex: 1,
+      createdAtMs: nowMs - 15 * 60_000,
+      isComplete: true,
+      modelKey: 'MODEL_PLACEHOLDER_M532',
+      responseModel: 'gemini-4-neon-high',
+      inputTokens: 1_000_000,
+      cacheReadTokens: 0,
+      outputTokens: 200_000, // $6
+    },
+  ];
+  const fakeStore = {
+    listCachedTrajectoryEntries: () => [['conv-carpool', { appSource: 'desktop', steps }]],
+  };
+  observeCurrentAccountSteps(fakeStore, resolver, { force: true });
+
+  const cloudMidResetAtMs = nowMs - 60 * 60_000; // 1 hour ago
+  const sum = await getCurrentAccountScopeSummary({
+    range: 'today',
+    cacheStore: fakeStore,
+    resolveStepModel: resolver,
+    refreshUserStatus: false,
+    quotaSummaryOverride: {
+      response: {
+        groups: [
+          {
+            displayName: 'Gemini Models',
+            buckets: [
+              { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.5, resetTime: fhResetIso }, // 50% used
+              { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.8, resetTime: wkResetIso }, // 20% used
+            ],
+          },
+        ],
+      },
+    },
+    teamQuotaEstimateOverride: {
+      ok: true,
+      teamId: 'team_1',
+      teamName: 'alexone10086',
+      windows: {
+        '5h': {
+          windowKey: '5h',
+          effectiveStartMs: nowMs - 2 * 3_600_000,
+          midCycleResetAtMs: 0,
+          selfGeminiUsedUsd: 0, // local $6 not uploaded yet -> must use local $6 without double counting
+          selfGeminiTokens: 0,
+          selfGeminiCalls: 0,
+          otherMembersGeminiUsedUsd: 14, // teammates spent $14
+          otherMembersGeminiTokens: 2_800_000,
+          otherMembersGeminiCalls: 5,
+          activeMembersInCycle: 2,
+        },
+        weekly: {
+          windowKey: 'weekly',
+          effectiveStartMs: cloudMidResetAtMs,
+          midCycleResetAtMs: cloudMidResetAtMs, // cloud detected reset 1h ago -> cuts off local $12 from 1d ago!
+          selfGeminiUsedUsd: 6,
+          selfGeminiTokens: 1_200_000,
+          selfGeminiCalls: 1,
+          otherMembersGeminiUsedUsd: 34, // teammates spent $34 after reset
+          otherMembersGeminiTokens: 6_800_000,
+          otherMembersGeminiCalls: 10,
+          activeMembersInCycle: 3,
+        },
+      },
+    },
+    nowMs,
+  });
+
+  assert.equal(sum.geminiQuota.teamScoped, true);
+  assert.equal(sum.geminiQuota.teamName, 'alexone10086');
+
+  // 5H: self shows own $6, joint team total = ($6 + $14) / 50% = $40
+  const fh = sum.geminiQuota.fiveHour;
+  assert.equal(fh.teamScoped, true);
+  assert.equal(fh.estimateSource, 'team_window');
+  assert.ok(fh.cycleUsedUsd > 5.9 && fh.cycleUsedUsd < 6.1);
+  assert.ok(fh.teamCycleUsedUsd > 19.9 && fh.teamCycleUsedUsd < 20.1);
+  assert.ok(fh.estTotalUsd > 39.5 && fh.estTotalUsd < 40.5);
+
+  // Weekly: cloud mid-cycle reset cut off the old $12, so self shows $6 only;
+  // joint team total = ($6 + $34) / 20% = $200!
+  const wk = sum.geminiQuota.weekly;
+  assert.equal(wk.teamScoped, true);
+  assert.equal(wk.midCycleResetAtMs, cloudMidResetAtMs);
+  assert.ok(wk.cycleUsedUsd > 5.9 && wk.cycleUsedUsd < 6.1);
+  assert.ok(wk.teamCycleUsedUsd > 39.9 && wk.teamCycleUsedUsd < 40.1);
+  assert.ok(wk.estTotalUsd > 199 && wk.estTotalUsd < 201);
+});

@@ -18,6 +18,7 @@ import { getEndpointCacheStore } from './endpoint-registry.mjs';
 import { callLsRpc } from './ls-rpc.mjs';
 import { computeStepCost, createStepModelResolver, resolveStepPricing } from './model-pricing.mjs';
 import { aggregateSelectedWindowUsage } from './usage-aggregator.mjs';
+import { fetchCloudTeamQuotaEstimate } from './cloud-team-sync.mjs';
 
 const ACCOUNT_SCOPE_STATE_FILE = join(DATA_DIR, 'current_account_scope.json');
 const CLOUD_TEAM_STATE_PATH = join(DATA_DIR, 'cloud_team_state.json');
@@ -767,6 +768,125 @@ function computeGeminiCycleEstimate({
 }
 
 /**
+ * 将云端车队联合 Gemini 消耗与共享重置锚点叠加到本地单账号推算结果上：
+ * - `cycleUsedUsd` 保持为**当前账号自己**在该周期（或重置点之后）的实际用量；
+ * - `teamCycleUsedUsd` 为**整个拼车车队**在该周期（或重置点之后）的联合用量（本地未上报增量自动补齐且不重复计费）；
+ * - `estTotalUsd` 按 `teamCycleUsedUsd / usedFraction` 推算整个车队的总额度；
+ * - 若云端感知到更晚的周期内重置锚点（例如其他车友先触发了重置检测），自动同步裁剪本地统计起点并持久化基线。
+ */
+function applyTeamQuotaOverlay({
+  result,
+  teamWindow,
+  teamName,
+  bucket,
+  cycleDurationMs,
+  minSaneUsd,
+  maxSaneUsd,
+  geminiSteps,
+  nowMs,
+}) {
+  if (!result?.estimate || !teamWindow) return result;
+  const est = result.estimate;
+  const remainingFraction = Number(est.remainingFraction);
+  const usedFraction = Math.max(0, Math.min(1, 1 - remainingFraction));
+  const resetTimeMs = Number(bucket?.resetTimeMs || est.resetTimeMs || 0);
+  const isFreshFullBucket = resetTimeMs === 0 && remainingFraction >= 0.9999;
+
+  // Synchronize shared mid-cycle reset anchor from cloud team state if newer
+  let effectiveStartMs = Number(est.cycleStartMs || 0);
+  let effectiveMidResetMs = Number(est.midCycleResetAtMs || 0);
+  let localUsedUsd = Number(est.cycleUsedUsd || 0);
+  let localTokens = Number(est.cycleUsedTokens || 0);
+  let localCalls = Number(est.cycleCalls || 0);
+  let nextBaseline = result.nextBaseline;
+  let baselineChanged = Boolean(result.baselineChanged);
+
+  const cloudMidResetMs = Number(teamWindow.midCycleResetAtMs || 0);
+  if (!isFreshFullBucket && cloudMidResetMs > effectiveStartMs && cloudMidResetMs <= nowMs + 60_000) {
+    effectiveStartMs = cloudMidResetMs;
+    effectiveMidResetMs = Math.max(effectiveMidResetMs, cloudMidResetMs);
+    const reSum = sumGeminiStepsSince(geminiSteps, effectiveStartMs, nowMs, 0);
+    localUsedUsd = roundMoney(reSum.usedUsd);
+    localTokens = reSum.usedTokens;
+    localCalls = reSum.calls;
+    if (nextBaseline) {
+      nextBaseline = {
+        ...nextBaseline,
+        midCycleResetAtMs: effectiveMidResetMs,
+        baseRemainingFraction: remainingFraction,
+        lastRemainingFraction: remainingFraction,
+        minRemainingFraction: remainingFraction,
+        baseUsedUsd: localUsedUsd,
+        baseUsedTokens: localTokens,
+        lastObservedAtMs: nowMs,
+      };
+      baselineChanged = true;
+    }
+  }
+
+  // Combine: other team members' cloud spend + max(local self spend, cloud self spend)
+  // so un-uploaded local steps (within 5m sync window) are reflected immediately without double counting,
+  // and multi-device self spend already uploaded to cloud is also preserved!
+  const otherUsd = Math.max(0, Number(teamWindow.otherMembersGeminiUsedUsd || 0));
+  const otherTok = Math.max(0, Number(teamWindow.otherMembersGeminiTokens || 0));
+  const otherCalls = Math.max(0, Number(teamWindow.otherMembersGeminiCalls || 0));
+  const cloudSelfUsd = Math.max(0, Number(teamWindow.selfGeminiUsedUsd || 0));
+  const cloudSelfTok = Math.max(0, Number(teamWindow.selfGeminiTokens || 0));
+  const cloudSelfCalls = Math.max(0, Number(teamWindow.selfGeminiCalls || 0));
+
+  const effectiveSelfUsd = isFreshFullBucket ? 0 : Math.max(localUsedUsd, cloudSelfUsd);
+  const effectiveSelfTok = isFreshFullBucket ? 0 : Math.max(localTokens, cloudSelfTok);
+  const effectiveSelfCalls = isFreshFullBucket ? 0 : Math.max(localCalls, cloudSelfCalls);
+
+  const teamUsedUsd = isFreshFullBucket ? 0 : roundMoney(otherUsd + effectiveSelfUsd);
+  const teamTokens = isFreshFullBucket ? 0 : Math.round(otherTok + effectiveSelfTok);
+  const teamCalls = isFreshFullBucket ? 0 : Math.round(otherCalls + effectiveSelfCalls);
+
+  let estTotalUsd = null;
+  let estTotalTokens = null;
+  let estimateSource = 'pending';
+
+  if (usedFraction >= MIN_FRACTION_FOR_EST && teamUsedUsd > 0) {
+    const candidate = clampSaneUsd(teamUsedUsd / usedFraction, minSaneUsd, maxSaneUsd);
+    if (candidate !== null) {
+      estTotalUsd = candidate;
+      estTotalTokens = Math.round(teamTokens / usedFraction);
+      estimateSource = 'team_window';
+    }
+  }
+
+  const estRemainingUsd =
+    estTotalUsd !== null ? roundMoney(estTotalUsd * remainingFraction) : null;
+
+  return {
+    estimate: {
+      ...est,
+      cycleStartMs: effectiveStartMs,
+      midCycleResetAtMs: effectiveMidResetMs,
+      cycleUsedUsd: roundMoney(effectiveSelfUsd),
+      cycleUsedTokens: effectiveSelfTok,
+      cycleCalls: effectiveSelfCalls,
+      teamScoped: true,
+      teamName: String(teamName || ''),
+      teamCycleUsedUsd: teamUsedUsd,
+      teamCycleUsedTokens: teamTokens,
+      teamCycleCalls: teamCalls,
+      otherMembersUsedUsd: roundMoney(otherUsd),
+      activeMembersInCycle: Math.max(
+        Number(teamWindow.activeMembersInCycle || 0),
+        effectiveSelfCalls > 0 ? 1 : 0
+      ),
+      estTotalUsd,
+      estRemainingUsd,
+      estTotalTokens,
+      estimateSource,
+    },
+    nextBaseline,
+    baselineChanged,
+  };
+}
+
+/**
  * 构建当前登录账号的过滤消费统计，以及 Gemini 本周期 5H / 周额度实时推算。
  */
 export async function getCurrentAccountScopeSummary({
@@ -779,6 +899,7 @@ export async function getCurrentAccountScopeSummary({
   refreshUserStatus = true,
   forceRefreshQuota = false,
   quotaSummaryOverride = null,
+  teamQuotaEstimateOverride = null,
   nowMs = Date.now(),
 } = {}) {
   const userStatusTtlMs = forceRefreshQuota ? 0 : 15_000;
@@ -916,7 +1037,7 @@ export async function getCurrentAccountScopeSummary({
     runtimeQuotaSummarySnapshot.fiveHour || runtimeAccountSnapshot.gemini5hFallback || null;
   const weeklyBucket = runtimeQuotaSummarySnapshot.weekly || null;
 
-  const fhResult = computeGeminiCycleEstimate({
+  let fhResult = computeGeminiCycleEstimate({
     windowKey: '5h',
     bucket: fiveHourBucket,
     cycleDurationMs: FIVE_HOURS_MS,
@@ -927,7 +1048,7 @@ export async function getCurrentAccountScopeSummary({
     nowMs,
   });
 
-  const wkResult = computeGeminiCycleEstimate({
+  let wkResult = computeGeminiCycleEstimate({
     windowKey: 'weekly',
     bucket: weeklyBucket,
     cycleDurationMs: SEVEN_DAYS_MS,
@@ -937,6 +1058,77 @@ export async function getCurrentAccountScopeSummary({
     prevBaseline: prevBaselines.weekly,
     nowMs,
   });
+
+  // 3. If current signed-in account matches the bound carpool team, fetch team-wide cycle spend
+  // & synchronized reset anchors so estimated total reflects the whole carpool while cycleUsedUsd
+  // still shows this account's own spend!
+  let teamQuotaMeta = null;
+  const teamWindowsReq = [];
+  if (fiveHourBucket) {
+    teamWindowsReq.push({
+      windowKey: '5h',
+      remainingFraction: fiveHourBucket.remainingFraction,
+      resetTimeMs: fiveHourBucket.resetTimeMs,
+      cycleDurationMs: FIVE_HOURS_MS,
+      clientMidCycleResetAtMs: fhResult.estimate?.midCycleResetAtMs || 0,
+    });
+  }
+  if (weeklyBucket) {
+    teamWindowsReq.push({
+      windowKey: 'weekly',
+      remainingFraction: weeklyBucket.remainingFraction,
+      resetTimeMs: weeklyBucket.resetTimeMs,
+      cycleDurationMs: SEVEN_DAYS_MS,
+      clientMidCycleResetAtMs: wkResult.estimate?.midCycleResetAtMs || 0,
+    });
+  }
+
+  if (teamWindowsReq.length > 0) {
+    let teamRes = null;
+    if (teamQuotaEstimateOverride && typeof teamQuotaEstimateOverride === 'object') {
+      teamRes = teamQuotaEstimateOverride;
+    } else if (lsRuntimeEndpoint?.addr !== 'test.invalid' && !customScopeStateFile) {
+      teamRes = await fetchCloudTeamQuotaEstimate({
+        emailRaw: runtimeAccountSnapshot.emailRaw,
+        windows: teamWindowsReq,
+        force: Boolean(forceRefreshQuota),
+      }).catch(() => null);
+    }
+
+    if (teamRes?.ok && teamRes.windows && typeof teamRes.windows === 'object') {
+      teamQuotaMeta = {
+        teamScoped: true,
+        teamId: String(teamRes.teamId || ''),
+        teamName: String(teamRes.teamName || ''),
+      };
+      if (teamRes.windows['5h']) {
+        fhResult = applyTeamQuotaOverlay({
+          result: fhResult,
+          teamWindow: teamRes.windows['5h'],
+          teamName: teamRes.teamName,
+          bucket: fiveHourBucket,
+          cycleDurationMs: FIVE_HOURS_MS,
+          minSaneUsd: MIN_SANE_5H_USD,
+          maxSaneUsd: MAX_SANE_5H_USD,
+          geminiSteps,
+          nowMs,
+        });
+      }
+      if (teamRes.windows.weekly) {
+        wkResult = applyTeamQuotaOverlay({
+          result: wkResult,
+          teamWindow: teamRes.windows.weekly,
+          teamName: teamRes.teamName,
+          bucket: weeklyBucket,
+          cycleDurationMs: SEVEN_DAYS_MS,
+          minSaneUsd: MIN_SANE_WEEK_USD,
+          maxSaneUsd: MAX_SANE_WEEK_USD,
+          geminiSteps,
+          nowMs,
+        });
+      }
+    }
+  }
 
   if (
     (fhResult.baselineChanged || wkResult.baselineChanged) &&
@@ -969,6 +1161,8 @@ export async function getCurrentAccountScopeSummary({
       ownedStepCount: ownedStepsFlat.length,
     },
     geminiQuota: {
+      teamScoped: Boolean(teamQuotaMeta?.teamScoped),
+      teamName: teamQuotaMeta?.teamName || '',
       fiveHour: fhResult.estimate,
       weekly: wkResult.estimate,
     },

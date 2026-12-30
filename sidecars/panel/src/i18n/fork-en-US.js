@@ -14,6 +14,8 @@ export const FORK_I18N_MESSAGES_EN_US = Object.freeze({
   'cons.acctCycleIdle': 'Used $0.00',
   'cons.acctSrcDelta': 'Estimated from live slope Δ{usd} / Δ{pct}%',
   'cons.acctSrcWindow': 'Estimated from cycle spend {usd} / {pct}% used',
+  'cons.acctSrcTeamWindow': 'Carpool joint estimate: Team used {teamUsd} (You {selfUsd}) / {pct}% used',
+  'cons.acctTeamQuotaBadge': 'Team Joint · {team}',
   'cons.acctNoData': 'Quota data unavailable',
 
   // Team cloud sync & leaderboard

@@ -39,6 +39,7 @@ let saveDebounceTimer = null;
 let syncInFlight = null;
 let pendingRecordsByKey = new Map();
 let teamStatsCache = { key: '', fetchedAtMs: 0, payload: null };
+let teamQuotaEstimateCache = { key: '', fetchedAtMs: 0, payload: null };
 let cachedWinProxy = { checkedAtMs: 0, url: '', fallbackUrl: '' };
 let stickyFallbackProxy = { url: '', untilMs: 0 };
 let lastStepModelResolver = null;
@@ -400,6 +401,7 @@ export function setCloudTeamStoragePathsForTest(stateFile, lockFile) {
   lastObserveScanMs = 0;
   pendingRecordsByKey = new Map();
   teamStatsCache = { key: '', fetchedAtMs: 0, payload: null };
+  teamQuotaEstimateCache = { key: '', fetchedAtMs: 0, payload: null };
   lastStepModelResolver = null;
   if (saveDebounceTimer) {
     clearTimeout(saveDebounceTimer);
@@ -1292,6 +1294,80 @@ export async function fetchCloudTeamStats({ range = 'month', tzOffsetMin = 480, 
       error: `无法连接云端：${err?.message || '请求超时'}`,
       syncStatus: getCloudTeamPublicStatus(),
     };
+  }
+}
+
+/**
+ * 若当前登录邮箱与已绑定的拼车车队邮箱哈希一致，向云端 `/api/client/quota-estimate` 查询
+ * 本周期车队联合 Gemini 消耗与共享重置锚点；否则返回 `{ matched: false }`。
+ */
+export async function fetchCloudTeamQuotaEstimate({
+  emailRaw = '',
+  windows = [],
+  force = false,
+  fetchFn = proxyAwareFetch,
+} = {}) {
+  const st = loadStateFromDisk();
+  if (!st.binding || !emailRaw) {
+    return { ok: false, matched: false };
+  }
+  if (evaluateEmailMatch(st.binding, emailRaw) !== 1) {
+    return { ok: false, matched: false };
+  }
+  const safeWindows = Array.isArray(windows)
+    ? windows
+        .filter((w) => w && (w.windowKey === '5h' || w.windowKey === 'weekly') && Number.isFinite(w.remainingFraction))
+        .map((w) => ({
+          windowKey: w.windowKey,
+          remainingFraction: Number(w.remainingFraction),
+          resetTimeMs: Number(w.resetTimeMs || 0),
+          cycleDurationMs: Number(w.cycleDurationMs || (w.windowKey === '5h' ? 5 * 3_600_000 : 7 * 86_400_000)),
+          clientMidCycleResetAtMs: Number(w.clientMidCycleResetAtMs || 0) || 0,
+        }))
+    : [];
+  if (safeWindows.length === 0) {
+    return { ok: false, matched: true };
+  }
+
+  const keySig = safeWindows
+    .map(
+      (w) =>
+        `${w.windowKey}:${Math.round(w.remainingFraction * 1000)}:${Math.round(w.resetTimeMs / 60_000)}:${w.clientMidCycleResetAtMs}`
+    )
+    .join('|');
+  const cacheKey = `${st.binding.serverUrl}|${st.binding.memberId}|${keySig}`;
+  const nowMs = Date.now();
+  if (
+    !force &&
+    teamQuotaEstimateCache.payload &&
+    teamQuotaEstimateCache.key === cacheKey &&
+    nowMs - teamQuotaEstimateCache.fetchedAtMs < 20_000
+  ) {
+    return { ok: true, matched: true, ...teamQuotaEstimateCache.payload };
+  }
+
+  try {
+    const res = await fetchFn(`${st.binding.serverUrl}/api/client/quota-estimate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${st.binding.token}`,
+      },
+      body: JSON.stringify({ windows: safeWindows }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      return { ok: false, matched: true, error: data?.error || `HTTP ${res.status}` };
+    }
+    teamQuotaEstimateCache = { key: cacheKey, fetchedAtMs: nowMs, payload: data };
+    return { ok: true, matched: true, ...data };
+  } catch (err) {
+    if (teamQuotaEstimateCache.payload && teamQuotaEstimateCache.key.startsWith(`${st.binding.serverUrl}|${st.binding.memberId}|`)) {
+      return { ok: true, matched: true, stale: true, ...teamQuotaEstimateCache.payload };
+    }
+    return { ok: false, matched: true, error: err?.message || 'network_error' };
   }
 }
 

@@ -172,17 +172,23 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
     );
 
     const tip =
-      est.estimateSource === 'delta'
-        ? t('cons.acctSrcDelta', {
-            usd: formatUsd(est.deltaUsd || 0),
-            pct: Number(est.deltaPct || 0).toFixed(1),
+      est.estimateSource === 'team_window'
+        ? t('cons.acctSrcTeamWindow', {
+            teamUsd: formatUsd(est.teamCycleUsedUsd || 0),
+            selfUsd: formatUsd(est.cycleUsedUsd || 0),
+            pct: usedPct.toFixed(1),
           })
-        : est.estimateSource === 'window'
-          ? t('cons.acctSrcWindow', {
-              usd: formatUsd(est.cycleUsedUsd || 0),
-              pct: usedPct.toFixed(1),
+        : est.estimateSource === 'delta'
+          ? t('cons.acctSrcDelta', {
+              usd: formatUsd(est.deltaUsd || 0),
+              pct: Number(est.deltaPct || 0).toFixed(1),
             })
-          : null;
+          : est.estimateSource === 'window'
+            ? t('cons.acctSrcWindow', {
+                usd: formatUsd(est.cycleUsedUsd || 0),
+                pct: usedPct.toFixed(1),
+              })
+            : null;
     patchAttr(col.el, 'title', tip);
   }
 
@@ -194,9 +200,14 @@ export function createAccountQuotaSection({ dateSpanBadge, onStateChanged = () =
     patchAttr(panelEl, 'hidden', !showCard);
     if (!showCard) return;
 
-    const tierText = accountScopeData.account?.tierName || accountScopeData.account?.tierShort || '';
-    patchAttr(acctQuotaTierBadgeEl, 'hidden', !tierText);
-    if (tierText) patchText(acctQuotaTierBadgeEl, tierText);
+    const tierRaw = accountScopeData.account?.tierName || accountScopeData.account?.tierShort || '';
+    const badgeText = gq?.teamScoped
+      ? t('cons.acctTeamQuotaBadge', {
+          team: gq.teamName || t('nav.team'),
+        })
+      : tierRaw;
+    patchAttr(acctQuotaTierBadgeEl, 'hidden', !badgeText);
+    if (badgeText) patchText(acctQuotaTierBadgeEl, badgeText);
 
     renderQuotaColumn(quota5hCol, gq?.fiveHour || null);
     renderQuotaColumn(quotaWeekCol, gq?.weekly || null);
