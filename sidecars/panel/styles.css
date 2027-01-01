@@ -201,6 +201,74 @@
   );
   --lg-popover-bg: rgba(252, 253, 255, 0.985);
   --lg-overlay-popover-bg: rgba(252, 253, 255, 0.992);
+  --lg-select-trigger-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.74) 0%,
+    rgba(255, 255, 255, 0.44) 100%
+  );
+  --lg-select-trigger-hover: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.60) 100%
+  );
+  --lg-select-trigger-open: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
+  --lg-select-trigger-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.36),
+    0 2px 8px rgba(15, 23, 42, 0.06),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06);
+  --lg-select-trigger-open-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 4px 14px color-mix(in srgb, var(--lg-accent) 14%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--lg-accent) 26%, transparent);
+  --lg-select-glass-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(244, 249, 255, 0.54) 48%,
+    rgba(255, 255, 255, 0.66) 100%
+  );
+  --lg-select-glass-backdrop: blur(22px) saturate(210%) brightness(1.04);
+  --lg-select-glass-rim: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 255, 255, 0.45) 26%,
+    color-mix(in srgb, var(--lg-accent) 22%, rgba(255, 255, 255, 0.16)) 52%,
+    rgba(255, 255, 255, 0.46) 78%,
+    rgba(255, 255, 255, 0.96) 100%
+  );
+  --lg-select-glass-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.56),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.60),
+    0 22px 48px rgba(15, 23, 42, 0.19),
+    0 6px 16px rgba(15, 23, 42, 0.08),
+    0 0 0 0.5px rgba(15, 23, 42, 0.09);
+  --lg-select-opt-hover-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.34) 100%
+  );
+  --lg-select-opt-hover-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    0 1px 4px rgba(15, 23, 42, 0.06);
+  --lg-select-opt-selected-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.66) 100%
+  );
+  --lg-select-opt-selected-hover-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0.76) 100%
+  );
+  --lg-select-opt-selected-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 2px 8px rgba(15, 23, 42, 0.09),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06);
   --lg-rim-top: rgba(255, 255, 255, 0.96);
   --lg-rim-side: rgba(255, 255, 255, 0.56);
   --lg-hm-month-edge: rgba(255, 255, 255, 0.56);
@@ -380,6 +448,67 @@
   );
   --lg-popover-bg: rgba(28, 30, 36, 0.975);
   --lg-overlay-popover-bg: rgba(28, 30, 36, 0.988);
+  --lg-select-trigger-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.075) 100%
+  );
+  --lg-select-trigger-hover: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.21) 0%,
+    rgba(255, 255, 255, 0.11) 100%
+  );
+  --lg-select-trigger-open: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.25) 0%,
+    rgba(255, 255, 255, 0.13) 100%
+  );
+  --lg-select-trigger-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 3px 10px rgba(0, 0, 0, 0.28);
+  --lg-select-trigger-open-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 4px 16px color-mix(in srgb, var(--lg-accent) 24%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--lg-accent) 38%, transparent);
+  --lg-select-glass-bg: linear-gradient(
+    145deg,
+    rgba(46, 52, 68, 0.68) 0%,
+    rgba(22, 26, 36, 0.60) 52%,
+    rgba(34, 40, 54, 0.66) 100%
+  );
+  --lg-select-glass-backdrop: blur(22px) saturate(210%) brightness(0.98) contrast(1.06);
+  --lg-select-glass-rim: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.50) 0%,
+    rgba(255, 255, 255, 0.10) 30%,
+    color-mix(in srgb, var(--lg-accent) 26%, transparent) 55%,
+    rgba(255, 255, 255, 0.30) 100%
+  );
+  --lg-select-glass-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.08),
+    0 24px 54px rgba(0, 0, 0, 0.62),
+    0 6px 18px rgba(0, 0, 0, 0.38);
+  --lg-select-opt-hover-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  --lg-select-opt-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --lg-select-opt-selected-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  --lg-select-opt-selected-hover-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(255, 255, 255, 0.19) 100%
+  );
+  --lg-select-opt-selected-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 2px 10px rgba(0, 0, 0, 0.34);
   --lg-rim-top: rgba(255, 255, 255, 0.26);
   --lg-rim-side: rgba(255, 255, 255, 0.12);
   --lg-hm-month-edge: rgba(255, 255, 255, 0.14);
@@ -673,11 +802,9 @@ html[data-standalone="true"] .app-shell {
 @keyframes anim-view-fade {
   from {
     opacity: 0;
-    transform: translate3d(0, 3px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -2624,18 +2751,15 @@ html[data-standalone="true"] .app-shell {
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
-  transform: translateX(-4px);
   pointer-events: none;
   transition:
     opacity var(--dur-fast) var(--ease-fast),
-    transform var(--dur-fast) var(--ease-fast),
     visibility var(--dur-fast) var(--ease-fast);
 }
 
 .ctx-hover-readout.is-visible {
   opacity: 1;
   visibility: visible;
-  transform: translateX(0);
 }
 
 .ctx-hover-readout .swatch {
@@ -6370,22 +6494,18 @@ html[data-standalone="true"] .app-shell {
 @keyframes wm-popover-in {
   from {
     opacity: 0;
-    transform: translateY(-3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 @keyframes wm-popover-in-up {
   from {
     opacity: 0;
-    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -6859,6 +6979,23 @@ html[data-standalone="true"] .app-shell {
   animation: wm-popover-in var(--dur-instant) var(--ease-fast);
 }
 
+/* Top-level sibling portal layer for CustomSelect menus inside Shadow DOM overlays */
+.wm-select-portal-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483010;
+}
+
+.wm-select-portal-slot {
+  position: fixed;
+  pointer-events: none;
+}
+
+.wm-select-portal-slot > .select-menu {
+  pointer-events: auto;
+}
+
 .wm-popover-panel.is-above {
   transform-origin: bottom right;
   animation-name: wm-popover-in-up;
@@ -7096,33 +7233,27 @@ html[data-standalone="true"] .app-shell {
 @keyframes anim-modern-view-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 5px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes anim-modern-pop-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.975);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes anim-modern-pop-in-up {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.975);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
@@ -7329,14 +7460,7 @@ html[data-standalone="true"][data-modern-ui="true"] .app-shell {
 
 [data-modern-ui="true"] .pill-tab,
 [data-modern-ui="true"] .seg-btn {
-  transition:
-    color 160ms var(--ease-modern),
-    transform 140ms var(--ease-modern);
-}
-
-[data-modern-ui="true"] .pill-tab:active,
-[data-modern-ui="true"] .seg-btn:active {
-  transform: scale(0.97);
+  transition: color 160ms var(--ease-modern);
 }
 
 /* --- 2. 按钮、状态标签、代理徽章与胶囊全面去边框 --- */
@@ -8658,7 +8782,7 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   border-radius: var(--radius-pill);
   background: var(--lg-seg-pill);
   box-shadow: var(--lg-shadow-pill);
-  transition: transform 340ms var(--lg-spring-bounce);
+  transition: transform 280ms var(--lg-spring);
 }
 
 [data-ui-theme="liquid-glass"] .pill-tab {
@@ -8735,8 +8859,8 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 
 [data-ui-theme="liquid-glass"] .seg-glider.is-ready {
   transition:
-    transform 320ms var(--lg-spring-bounce),
-    width 320ms var(--lg-spring-bounce),
+    transform 260ms var(--lg-spring),
+    width 260ms var(--lg-spring),
     height 220ms var(--lg-spring);
 }
 
@@ -8915,14 +9039,12 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   font-weight: 500;
   white-space: nowrap;
   opacity: 0;
-  transform: translateX(-4px);
   pointer-events: none;
-  transition: opacity 150ms var(--ease-modern), transform 150ms var(--ease-modern);
+  transition: opacity 150ms var(--ease-modern);
 }
 
 [data-ui-theme="liquid-glass"] .ctx-hover-readout.is-visible {
   opacity: 1;
-  transform: translateX(0);
 }
 
 [data-ui-theme="liquid-glass"] .ctx-hover-readout .swatch {
@@ -9433,26 +9555,45 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   background: var(--lg-danger-soft) !important;
 }
 
-[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger,
+[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger {
+  border-radius: var(--radius-pill);
+  background: var(--lg-select-trigger-bg);
+  border: 1px solid var(--lg-rim-edge);
+  box-shadow: var(--lg-select-trigger-shadow);
+  color: var(--lg-ink-1);
+  transition:
+    background 200ms var(--lg-spring),
+    border-color 200ms var(--lg-spring),
+    box-shadow 200ms var(--lg-spring);
+}
+
+[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger:hover {
+  background: var(--lg-select-trigger-hover);
+}
+
+[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger:active {
+  background: var(--lg-select-trigger-open);
+}
+
+[data-ui-theme="liquid-glass"] .form-row > .custom-select.is-open > .select-trigger {
+  background: var(--lg-select-trigger-open);
+  border-color: var(--lg-rim-top);
+  box-shadow: var(--lg-select-trigger-open-shadow);
+}
+
 [data-ui-theme="liquid-glass"] .steps-inline-scope-select .select-trigger,
 [data-ui-theme="liquid-glass"] .steps-inline-model-select .select-trigger {
   border-radius: var(--radius-pill);
   background: var(--lg-seg-bg);
   color: var(--lg-ink-1);
-}
-
-[data-ui-theme="liquid-glass"] .steps-inline-scope-select .select-trigger,
-[data-ui-theme="liquid-glass"] .steps-inline-model-select .select-trigger {
   box-shadow: inset 0 0 0 0.5px var(--lg-divider);
 }
 
-[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger:hover,
 [data-ui-theme="liquid-glass"] .steps-inline-scope-select .select-trigger:hover,
 [data-ui-theme="liquid-glass"] .steps-inline-model-select .select-trigger:hover {
   background: var(--lg-card-hover);
 }
 
-[data-ui-theme="liquid-glass"] .form-row > .custom-select.is-open > .select-trigger,
 [data-ui-theme="liquid-glass"] .steps-inline-scope-select.is-open .select-trigger,
 [data-ui-theme="liquid-glass"] .steps-inline-model-select.is-open .select-trigger {
   background: var(--lg-seg-pill);
@@ -9473,6 +9614,59 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   border: 1px solid var(--lg-rim-edge);
   box-shadow: var(--lg-shadow-popover), 0 0 0 0.5px var(--lg-rim-outer);
   z-index: 80;
+}
+
+/* True-refraction Apple Liquid Glass select menus (sidebar, standalone & top-level overlay portal). */
+[data-ui-theme="liquid-glass"] .select-menu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--lg-select-glass-bg);
+  backdrop-filter: var(--lg-select-glass-backdrop);
+  -webkit-backdrop-filter: var(--lg-select-glass-backdrop);
+  border: 1px solid var(--lg-rim-edge);
+  box-shadow: var(--lg-select-glass-shadow);
+  animation: anim-lg-spring-pop 160ms var(--lg-spring);
+}
+
+[data-ui-theme="liquid-glass"] .select-menu[hidden] {
+  display: none !important;
+}
+
+[data-ui-theme="liquid-glass"] .select-menu.is-above {
+  animation-name: anim-lg-spring-pop-up;
+}
+
+[data-ui-theme="liquid-glass"] .select-menu::before {
+  content: '';
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--lg-select-glass-rim);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+[data-ui-theme="liquid-glass"] .select-menu > .select-options-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 2px;
+}
+
+[data-ui-theme="liquid-glass"] .select-menu > .select-search-wrap {
+  border-radius: 12px;
+  background: var(--lg-seg-bg);
+  border: 1px solid var(--lg-divider);
+  margin-bottom: 5px;
 }
 
 /* Floating overlay popovers sit inside a blurred shell where Chromium skips nested blur; use near-opaque tint to prevent table ghosting. */
@@ -9512,18 +9706,40 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 }
 
 [data-ui-theme="liquid-glass"] .select-option {
+  padding: 6px 10px;
+  border-radius: 14px;
+  text-shadow: var(--lg-overlay-text-halo);
+  transition:
+    background 180ms var(--lg-spring),
+    box-shadow 180ms var(--lg-spring),
+    color 180ms var(--lg-spring);
+}
+
+[data-ui-theme="liquid-glass"] .steps-inline-scope-select .select-option,
+[data-ui-theme="liquid-glass"] .steps-inline-model-select .select-option {
   border-radius: 9px;
-  transition: background-color 180ms var(--lg-spring), color 180ms var(--lg-spring);
+}
+
+[data-ui-theme="liquid-glass"] .select-option:not(.is-disabled):hover,
+[data-ui-theme="liquid-glass"] .select-option:not(.is-disabled).is-focused {
+  background: var(--lg-select-opt-hover-bg);
+  box-shadow: var(--lg-select-opt-hover-shadow);
 }
 
 [data-ui-theme="liquid-glass"] .select-option.is-selected {
-  background: var(--lg-accent-soft);
+  background: var(--lg-select-opt-selected-bg);
+  box-shadow: var(--lg-select-opt-selected-shadow);
   color: var(--lg-ink-1);
+  font-weight: 600;
 }
 
 [data-ui-theme="liquid-glass"] .select-option.is-selected:hover,
 [data-ui-theme="liquid-glass"] .select-option.is-selected.is-focused {
-  background: var(--lg-accent-soft-hover);
+  background: var(--lg-select-opt-selected-hover-bg);
+}
+
+[data-ui-theme="liquid-glass"] .select-option.is-selected .select-option-check {
+  color: var(--lg-accent);
 }
 
 [data-ui-theme="liquid-glass"] .select-option.has-divider-after::after {
@@ -9551,22 +9767,18 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 @keyframes anim-lg-spring-pop {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.965);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes anim-lg-spring-pop-up {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.965);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
@@ -9588,7 +9800,7 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   border-radius: 24px;
   border: 1px solid var(--lg-overlay-shell-border);
   box-shadow: var(--lg-shadow-overlay), 0 0 0 0.5px var(--lg-overlay-rim-outer);
-  animation: anim-lg-spring-pop 280ms var(--lg-spring-bounce);
+  animation: anim-lg-spring-pop 180ms var(--lg-spring);
 }
 
 /* Light-mode diagonal Fresnel crystal rim on floating overlay shells; disabled in dark mode (--lg-overlay-fresnel-opacity: 0). */
@@ -9691,7 +9903,7 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   -webkit-backdrop-filter: blur(12px) saturate(185%);
   border: 1px solid var(--lg-rim-edge);
   box-shadow: var(--lg-shadow-popover);
-  animation: anim-lg-spring-pop 260ms var(--lg-spring-bounce);
+  animation: anim-lg-spring-pop 180ms var(--lg-spring);
 }
 
 [data-ui-theme="liquid-glass"].wm-multi-panel .live-task-card,
@@ -9727,11 +9939,10 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   box-shadow: none;
   color: var(--lg-ink-2);
   transition:
-    background-color 240ms var(--lg-spring),
-    border-color 240ms var(--lg-spring),
-    box-shadow 260ms var(--lg-spring),
-    color 180ms var(--lg-spring),
-    transform 240ms var(--lg-spring-bounce);
+    background-color 220ms var(--lg-spring),
+    border-color 220ms var(--lg-spring),
+    box-shadow 240ms var(--lg-spring),
+    color 180ms var(--lg-spring);
 }
 
 :host(.wm-capsule-host[data-ui-theme="liquid-glass"]) .wm-multi-btn:hover,
@@ -9752,7 +9963,7 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 
 :host(.wm-capsule-host[data-ui-theme="liquid-glass"]) .wm-multi-btn:active,
 :host(.wm-capsule-host[data-ui-theme="liquid-glass"]) .wm-capsule-btn:active {
-  transform: scale(0.965);
+  background: var(--lg-card-active);
 }
 
 :host(.wm-capsule-host[data-ui-theme="liquid-glass"]) .wm-multi-dot,
@@ -9848,7 +10059,8 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-ui-theme="liquid-glass"] .progress-track.ctx-segment-meter.is-shimmer::after {
+  [data-ui-theme="liquid-glass"] .progress-track.ctx-segment-meter.is-shimmer::after,
+  [data-ui-theme="liquid-glass"] .select-menu {
     animation: none !important;
   }
 

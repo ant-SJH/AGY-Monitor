@@ -20,7 +20,6 @@ import {
   HERE,
   lsRuntimeEndpoint,
   normalizeCliStatusLineSlots,
-  normalizeLanguageSetting,
   normalizeTopbarCapsuleSlots,
 } from './config.mjs';
 import {
@@ -48,11 +47,10 @@ import {
 export function normalizeCliStatusLineGaugeStyle(raw) {
   const val = String(raw || '').trim().toLowerCase();
   if (val === 'bar' || val === 'braille') return 'bar';
-  if (val === 'compact' || val === 'text' || val === 'plain') return 'compact';
-  return 'pill';
+  return val === 'pill' ? 'pill' : 'compact';
 }
 
-// 24-bit ANSI SGR 调色板（和桌面端语义色阶及 CLI 原生底栏对齐；上下文和配额槽位采用 24-bit 底色胶囊填充，零 OSC 序列）
+// 24-bit ANSI SGR 调色板，默认只设置前景色。
 const SGR_RESET = '\x1b[0m';
 const SGR_BOLD = '\x1b[1m';
 const SGR_FG_BRIGHT = '\x1b[38;2;226;232;240m';
@@ -60,9 +58,8 @@ const SGR_FG_NORMAL = '\x1b[38;2;203;213;225m';
 const SGR_FG_MUTED = '\x1b[38;2;148;163;184m';
 const SGR_FG_DIM = '\x1b[38;2;120;133;155m';
 const SGR_FG_CHROME = '\x1b[38;2;136;142;150m';
-const SGR_FG_SEP = '\x1b[38;2;110;122;140m';
-const SGR_FG_DOT_IDLE = '\x1b[38;2;100;116;139m';
-const SGR_FG_ACCENT = '\x1b[38;2;96;165;250m';
+const SGR_FG_SEP = '\x1b[38;2;88;96;108m';
+const SGR_FG_ACCENT = '\x1b[38;2;130;188;255m';
 const SGR_FG_GOOD = '\x1b[38;2;52;211;153m';
 const SGR_FG_INFO = '\x1b[38;2;56;189;248m';
 const SGR_FG_WARN = '\x1b[38;2;251;191;36m';
@@ -548,37 +545,12 @@ export function ensureCliStatusLineConfigured({
 // 胶囊槽位纯格式化与终端 ANSI 渲染（与前端 `metricRegistry.js` 语义阈值 1:1 对齐）
 // ---------------------------------------------------------------------------
 
-function cliStatusSpeedSgr(tokPerSec) {
-  const tier = classifySpeedTier(tokPerSec);
+function cliTierColor(tier) {
   if (tier === 'good') return SGR_FG_GOOD;
   if (tier === 'info') return SGR_FG_INFO;
   if (tier === 'warn') return SGR_FG_WARN;
   if (tier === 'danger') return SGR_FG_DANGER;
-  return SGR_FG_MUTED;
-}
-
-function cliStatusCacheSgr(cacheHitPct, promptTokens = null) {
-  const tier = classifyCacheTier(cacheHitPct, promptTokens);
-  if (tier === 'good') return SGR_FG_GOOD;
-  if (tier === 'info') return SGR_FG_INFO;
-  if (tier === 'warn') return SGR_FG_WARN;
-  if (tier === 'danger') return SGR_FG_DANGER;
-  return SGR_FG_MUTED;
-}
-
-function cliStatusCostSgr(costUsd) {
-  const tier = classifyStepCostTier(costUsd);
-  if (tier === 'danger') return SGR_FG_DANGER;
-  if (tier === 'warn') return SGR_FG_WARN;
-  return SGR_FG_NORMAL;
-}
-
-function cliStatusTtftSgr(ttftSec) {
-  const tier = classifyTtftTier(ttftSec);
-  if (tier === 'muted') return SGR_FG_MUTED;
-  if (tier === 'danger') return SGR_FG_DANGER;
-  if (tier === 'warn') return SGR_FG_WARN;
-  return SGR_FG_NORMAL;
+  return tier === 'muted' ? SGR_FG_MUTED : SGR_FG_NORMAL;
 }
 
 const cliFormatCompactCost = formatCompactCapsuleCost;
@@ -720,7 +692,7 @@ function cliComposeBalancedThreeColumn(leftStr, centerStr, rightStr, maxWidth) {
 }
 
 /**
- * 将标签和百分比渲染为从左往右按占比填充背景的 24-bit 底色胶囊（如 ` 上下文 17% ` / ` G5h 83% `）。
+ * 将标签和百分比渲染为从左往右按占比填充背景的 24-bit 底色胶囊（如 ` Ctx 17% `）。
  * 百分比按 3-4 列右对齐以防数值变化引起整行抖动，CJK 全角字符按 2 列中点判定归属。
  */
 function cliBuildPillGauge(
@@ -810,29 +782,24 @@ function cliBuildBarGauge(label, pct, { fillFg = SGR_FG_ACCENT, valFg = SGR_FG_B
 /**
  * 将单槽位指标格式化为纯文本及 24-bit 终端语义 SGR 片段（上下文支持底色胶囊填充）。
  */
-function cliRenderSingleSlot(
-  metricKey,
-  slotCtx,
-  { isEn = false, useColor = true, slotSet, usePill = true, gaugeStyle = '' } = {}
-) {
-  const hasTelemetry = slotCtx.hasTelemetry !== false;
-  const resolvedStyle = gaugeStyle
-    ? normalizeCliStatusLineGaugeStyle(gaugeStyle)
-    : usePill
-      ? 'pill'
-      : 'compact';
+function cliRenderSingleSlot(metricKey, slotCtx, { useColor, gaugeStyle }) {
+  const valid = cliStatusHasRenderableValue(metricKey, slotCtx);
+  const metric = (label, value, color) => {
+    if (!useColor) return label + value;
+    const prefix = label ? SGR_FG_MUTED + label : '';
+    return prefix + color + value + SGR_RESET;
+  };
 
   if (metricKey === 'context') {
-    const valid = hasTelemetry && slotCtx.usedPct != null && Number.isFinite(Number(slotCtx.usedPct));
     const pctNum = valid ? Math.max(0, Math.min(100, Math.round(Number(slotCtx.usedPct)))) : null;
-    const label = isEn ? 'Ctx' : '上下文';
+    const label = 'Ctx';
     const textVal = pctNum != null ? `${pctNum}%` : '--%';
     if (!useColor) {
       return `${label} ${textVal}`;
     }
     const isDanger = pctNum != null && pctNum >= 88;
     const isWarn = !isDanger && pctNum != null && pctNum >= 70;
-    if (resolvedStyle === 'pill' && pctNum != null) {
+    if (gaugeStyle === 'pill' && pctNum != null) {
       const fillBg = isDanger
         ? SGR_BG_PILL_DANGER
         : isWarn
@@ -845,158 +812,47 @@ function cliRenderSingleSlot(
           : SGR_FG_PILL_LABEL_BLUE;
       return cliBuildPillGauge(label, pctNum, { fillBg, fillLabelFg });
     }
-    const valColor = isDanger
-      ? `${SGR_BOLD}${SGR_FG_DANGER}`
-      : isWarn
-        ? `${SGR_BOLD}${SGR_FG_WARN}`
-        : pctNum != null
-          ? `${SGR_BOLD}${SGR_FG_BRIGHT}`
-          : SGR_FG_MUTED;
-    if (resolvedStyle === 'bar' && pctNum != null) {
-      const fillFg = isDanger ? SGR_FG_DANGER : isWarn ? SGR_FG_WARN : SGR_FG_ACCENT;
-      return cliBuildBarGauge(label, pctNum, { fillFg, valFg: valColor });
+    const color = isDanger ? SGR_FG_DANGER : isWarn ? SGR_FG_WARN : SGR_FG_ACCENT;
+    if (gaugeStyle === 'bar' && valid) {
+      return cliBuildBarGauge(label, pctNum, { fillFg: color, valFg: color });
     }
-    return `${SGR_FG_MUTED}${label} ${valColor}${textVal}${SGR_RESET}`;
+    return metric('Ctx ', textVal, valid ? color : SGR_FG_MUTED);
   }
 
-  if (metricKey === 'tps') {
-    const valid = hasTelemetry && Number.isFinite(Number(slotCtx.tps)) && Number(slotCtx.tps) > 0;
-    const numVal = valid ? Number(slotCtx.tps) : 0;
-    const textVal = valid
-      ? `${numVal >= 100 ? Math.round(numVal) : numVal.toFixed(1)} t/s`
-      : slotCtx.isRunning
-        ? isEn
-          ? 'Gen...'
-          : '生成中...'
-        : isEn
-          ? 'Idle'
-          : '空闲';
-    if (!useColor) return textVal;
-    const color = valid
-      ? `${SGR_BOLD}${cliStatusSpeedSgr(numVal)}`
-      : slotCtx.isRunning
-        ? SGR_FG_INFO
-        : SGR_FG_MUTED;
-    return `${color}${textVal}${SGR_RESET}`;
-  }
-
-  if (metricKey === 'avg_tps') {
-    const valid =
-      hasTelemetry && Number.isFinite(Number(slotCtx.avgTps)) && Number(slotCtx.avgTps) > 0;
-    const numVal = valid ? Number(slotCtx.avgTps) : 0;
-    const needPrefix = slotSet?.has('tps');
-    const prefix = needPrefix ? (isEn ? 'avg ' : '均 ') : '';
-    const textVal = valid
-      ? `${prefix}${numVal >= 100 ? Math.round(numVal) : numVal.toFixed(1)} t/s`
-      : `${prefix}-- t/s`;
-    if (!useColor) return textVal;
-    const color = valid ? cliStatusSpeedSgr(numVal) : SGR_FG_MUTED;
-    return `${color}${textVal}${SGR_RESET}`;
+  if (metricKey === 'tps' || metricKey === 'avg_tps') {
+    const avg = metricKey === 'avg_tps';
+    if (!avg && slotCtx.isWaiting) return metric('', '● Waiting', SGR_FG_WARN);
+    if (!valid) {
+      if (avg) return metric('Avg ', '-- t/s', SGR_FG_MUTED);
+      return (slotCtx.isGenerating ?? slotCtx.isRunning)
+        ? metric('', '● Generating', SGR_FG_INFO)
+        : metric('', '● Idle', SGR_FG_MUTED);
+    }
+    const speed = Number(avg ? slotCtx.avgTps : slotCtx.tps);
+    const value = (speed >= 100 ? Math.round(speed) : speed.toFixed(1)) + ' t/s';
+    return metric(avg ? 'Avg ' : '', avg ? value : '● ' + value, cliTierColor(classifySpeedTier(speed)));
   }
 
   if (metricKey === 'ttft') {
-    const valid =
-      hasTelemetry && slotCtx.ttft != null && Number.isFinite(Number(slotCtx.ttft)) && Number(slotCtx.ttft) >= 0;
-    const textVal = valid ? cliFormatCompactTtft(Number(slotCtx.ttft)) : '--s';
-    if (!useColor) return textVal;
-    const color = valid ? cliStatusTtftSgr(Number(slotCtx.ttft)) : SGR_FG_MUTED;
-    return `${color}${textVal}${SGR_RESET}`;
+    return metric('TTFT ', valid ? cliFormatCompactTtft(slotCtx.ttft) : '--s',
+      valid ? cliTierColor(classifyTtftTier(slotCtx.ttft)) : SGR_FG_MUTED);
   }
-
   if (metricKey === 'cost' || metricKey === 'session_cost') {
-    const rawVal = !hasTelemetry
-      ? null
-      : metricKey === 'session_cost'
-        ? slotCtx.sessionCost
-        : slotCtx.stepCost;
-    const needPrefix =
-      metricKey === 'session_cost' && slotSet?.has('cost') ? (isEn ? 'sum ' : '总 ') : '';
-    const textVal = `${needPrefix}${hasTelemetry ? cliFormatCompactCost(rawVal) : '--'}`;
-    if (!useColor) return textVal;
-    const color =
-      metricKey === 'cost' && hasTelemetry && rawVal != null
-        ? cliStatusCostSgr(rawVal)
-        : rawVal != null
-          ? SGR_FG_NORMAL
-          : SGR_FG_MUTED;
-    return `${color}${textVal}${SGR_RESET}`;
+    const step = metricKey === 'cost';
+    const raw = step ? slotCtx.stepCost : slotCtx.sessionCost;
+    const color = step ? cliTierColor(classifyStepCostTier(raw)) : SGR_FG_NORMAL;
+    return metric(step ? 'Step ' : '', valid ? cliFormatCompactCost(raw) : '--', valid ? color : SGR_FG_MUTED);
   }
-
   if (metricKey === 'cache_hit') {
-    const valid =
-      hasTelemetry && slotCtx.cacheHitPct != null && Number.isFinite(Number(slotCtx.cacheHitPct));
-    const numVal = valid ? Math.max(0, Math.min(100, Math.round(Number(slotCtx.cacheHitPct)))) : 0;
-    const prefix = isEn ? 'cache ' : '缓 ';
-    const textVal = valid ? `${prefix}${numVal}%` : `${prefix}--%`;
-    if (!useColor) return textVal;
-    const color = valid
-      ? cliStatusCacheSgr(Number(slotCtx.cacheHitPct), slotCtx.latestPromptTokens)
-      : SGR_FG_MUTED;
-    return `${color}${textVal}${SGR_RESET}`;
+    if (!valid) return metric('Cache ', '--%', SGR_FG_MUTED);
+    const pct = Math.max(0, Math.min(100, Math.round(slotCtx.cacheHitPct)));
+    return metric('Cache ', pct + '%', pct ? cliTierColor(classifyCacheTier(pct)) : SGR_FG_MUTED);
   }
-
   if (metricKey === 'session_tokens') {
-    const valid =
-      hasTelemetry &&
-      slotCtx.sessionTokens != null &&
-      Number.isFinite(Number(slotCtx.sessionTokens)) &&
-      Number(slotCtx.sessionTokens) >= 0;
-    const textVal = valid ? `${cliFormatTokens(Number(slotCtx.sessionTokens))} tok` : '-- tok';
-    if (!useColor) return textVal;
-    return `${valid ? SGR_FG_NORMAL : SGR_FG_MUTED}${textVal}${SGR_RESET}`;
+    return metric('', valid ? cliFormatTokens(slotCtx.sessionTokens) + ' tok' : '-- tok',
+      valid ? SGR_FG_NORMAL : SGR_FG_MUTED);
   }
-
   return '';
-}
-
-/**
- * 渲染单行无背景 CLI 底部状态条（传入 `terminalWidth > 0` 时自动合成「左快捷键提示 + 居中指标 + 右模式与模型」三栏单行布局）。
- *
- * @param {{
- *   hasTelemetry?: boolean,
- *   usedPct?: number|null,
- *   isRunning?: boolean,
- *   hasWaiting?: boolean,
- *   runningCount?: number,
- *   runningSubCount?: number,
- *   tps?: number|null,
- *   avgTps?: number|null,
- *   ttft?: number|null,
- *   stepCost?: number|null,
- *   sessionCost?: number|null,
- *   cacheHitPct?: number|null,
- *   latestPromptTokens?: number|null,
- *   sessionTokens?: number|null,
- * }} slotCtx
- * @param {{
- *   slots?: string[],
- *   showMultiSession?: boolean,
- *   language?: string,
- *   color?: boolean,
- *   terminalWidth?: number,
- *   cycleMode?: string,
- *   modelDisplayName?: string,
- *   modelEffort?: string,
- *   vimMode?: string,
- * }} [options]
- * @returns {string}
- */
-function detectCliHostLanguageIsEn() {
-  const envLang = String(
-    process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || ''
-  ).trim();
-  if (envLang) {
-    return !envLang.toLowerCase().startsWith('zh');
-  }
-  try {
-    const navLang = globalThis.navigator?.language;
-    if (navLang) {
-      return !String(navLang).toLowerCase().startsWith('zh');
-    }
-  } catch {
-    // 忽略无 navigator 环境
-  }
-  return false;
 }
 
 const CLI_STATUS_SLOT_KEEP_PRIORITY = Object.freeze({
@@ -1047,33 +903,15 @@ function cliStatusHasRenderableValue(metricKey, slotCtx) {
   return false;
 }
 
-function cliStatusFormatAnomalyTag(anomaly, { isEn = false, useColor = true } = {}) {
+function cliStatusFormatAnomalyTag(anomaly, useColor) {
   if (!anomaly || !(Number(anomaly.count) > 0)) return '';
   const n = Math.max(1, Math.floor(Number(anomaly.count) || 1));
   const kind = String(anomaly.primaryKind || 'error');
-  let label = '';
-  if (isEn) {
-    if (kind === 'capacity') label = n === 1 ? '503' : `503x${n}`;
-    else if (kind === 'upstream') label = n === 1 ? '500' : `500x${n}`;
-    else if (kind === 'rate_limit') label = `429x${n}`;
-    else if (kind === 'timeout') label = `TO${n}`;
-    else if (kind === 'disconnect') label = `Drop${n}`;
-    else if (kind === 'model_output') label = `Fix${n}`;
-    else if (kind === 'safety') label = `Safe${n}`;
-    else if (kind === 'mixed') label = `Warn${n}`;
-    else label = `Err${n}`;
-  } else {
-    if (kind === 'capacity') label = n === 1 ? '503' : `503×${n}`;
-    else if (kind === 'upstream') label = n === 1 ? '500' : `500×${n}`;
-    else if (kind === 'rate_limit') label = `限流${n}`;
-    else if (kind === 'timeout') label = `超时${n}`;
-    else if (kind === 'disconnect') label = `断连${n}`;
-    else if (kind === 'model_output') label = `纠偏${n}`;
-    else if (kind === 'safety') label = `过滤${n}`;
-    else if (kind === 'auth_or_model') label = `受限${n}`;
-    else if (kind === 'mixed') label = `异常${n}`;
-    else label = `报错${n}`;
-  }
+  const labels = {
+    capacity: '503', upstream: '500', rate_limit: '429', timeout: 'Timeout',
+    disconnect: 'Drop', model_output: 'Fix', safety: 'Safe', auth_or_model: 'Denied', mixed: 'Warn',
+  };
+  const label = (Object.hasOwn(labels, kind) ? labels[kind] : 'Err') + (n > 1 ? 'x' + n : '');
   const plain = `! ${label}`;
   if (!useColor) return plain;
   const color =
@@ -1102,8 +940,6 @@ export function formatCliStatusLineCapsule(slotCtx = {}, options = {}) {
   const rawSlots = normalizedCliSlots || normalizeTopbarCapsuleSlots(options.slots);
   const showMulti = options.showMultiSession !== false;
   const showAnomaly = options.showAnomaly !== false;
-  const normLang = normalizeLanguageSetting(options.language);
-  const isEn = normLang === 'auto' ? detectCliHostLanguageIsEn() : normLang === 'en-US';
   const useColor = options.color !== false;
 
   // 新会话尚无任何完成步骤（stepCount === 0）时，隐藏纯占位性的 "--s" / "--" 槽位，避免刚启动显得满屏缺数据
@@ -1119,74 +955,31 @@ export function formatCliStatusLineCapsule(slotCtx = {}, options = {}) {
 
   const runningCount = Math.max(0, Math.floor(Number(slotCtx.runningCount) || 0));
   const runningSubCount = Math.max(0, Math.floor(Number(slotCtx.runningSubCount) || 0));
-  const hasWaiting = Boolean(slotCtx.hasWaiting);
+  const otherActive = !slotCtx.isWaiting && (slotCtx.hasWaiting ||
+    (slotCtx.isGenerating === false && !cliStatusHasRenderableValue('tps', slotCtx)));
+  const showCounts = showMulti && (runningCount > 1 || runningSubCount > 0 || (runningCount === 1 && otherActive));
+  const sep = useColor ? `${SGR_FG_SEP} │ ${SGR_RESET}` : ' │ ';
+  const anomalyBadge = showAnomaly ? cliStatusFormatAnomalyTag(slotCtx.latestAnomaly, useColor) : '';
+  const primaryGaugeStyle = normalizeCliStatusLineGaugeStyle(options.gaugeStyle);
 
-  let multiCore = '';
-  if (showMulti) {
-    const labelText =
-      runningCount > 0
-        ? runningSubCount > 0
-          ? isEn
-            ? `${runningCount} active · ${runningSubCount} sub`
-            : `${runningCount} 运行中 · ${runningSubCount} 子`
-          : isEn
-            ? `${runningCount} active`
-            : `${runningCount} 运行中`
-        : isEn
-          ? '0 active'
-          : '0 运行中';
-    if (!useColor) {
-      multiCore = `● ${labelText}`;
-    } else {
-      const dotSgr =
-        runningCount > 0
-          ? hasWaiting
-            ? SGR_FG_WARN
-            : SGR_FG_GOOD
-          : SGR_FG_DOT_IDLE;
-      const textSgr = runningCount > 0 ? SGR_FG_NORMAL : SGR_FG_DIM;
-      multiCore = `${dotSgr}● ${textSgr}${labelText}${SGR_RESET}`;
+  const render = (keys, gaugeStyle, counts = showCounts) => {
+    const parts = keys.map(key => cliRenderSingleSlot(key, slotCtx, { useColor, gaugeStyle }));
+    if (counts) {
+      let text = runningCount ? `${runningCount} active` : '';
+      if (runningSubCount) text += (text ? ' · ' : '') + runningSubCount + ' sub';
+      const color = slotCtx.hasWaiting ? SGR_FG_WARN : SGR_FG_MUTED;
+      parts.splice(keys.indexOf('tps') + 1, 0, useColor ? color + text + SGR_RESET : text);
     }
-  }
-
-  const sep = useColor ? `${SGR_FG_SEP} | ${SGR_RESET}` : ' | ';
-  const anomalyBadge = showAnomaly
-    ? cliStatusFormatAnomalyTag(slotCtx.latestAnomaly, { isEn, useColor })
-    : '';
-
-  const primaryGaugeStyle =
-    options.gaugeStyle != null && String(options.gaugeStyle).trim()
-      ? normalizeCliStatusLineGaugeStyle(options.gaugeStyle)
-      : options.showProgressBars === false
-        ? 'compact'
-        : 'pill';
-  const defaultUseGauge = primaryGaugeStyle !== 'compact';
-
-  const buildCapsulesForSlots = (
-    slotList,
-    includeAnomaly = true,
-    gaugeStyle = primaryGaugeStyle
-  ) => {
-    const slotSet = new Set(slotList);
-    const rendered = slotList.map((key) =>
-      cliRenderSingleSlot(key, slotCtx, { isEn, useColor, slotSet, gaugeStyle })
-    );
-    if (includeAnomaly && anomalyBadge) {
-      rendered.push(anomalyBadge);
+    if (showMulti && slotCtx.isWaiting && !keys.includes('tps')) {
+      parts.unshift(cliRenderSingleSlot('tps', slotCtx, { useColor, gaugeStyle }));
     }
-    const body = rendered.join(sep);
-    return {
-      slotsBody: body,
-      fullCapsule: multiCore ? `${multiCore}   ${body}` : body,
-      compactCapsule: multiCore ? `${multiCore}  ${body}` : body,
-    };
+    if (anomalyBadge) parts.push(anomalyBadge);
+    return parts.join(sep);
   };
 
-  const baseCapsules = buildCapsulesForSlots(activeSlots, true, primaryGaugeStyle);
+  const base = render(activeSlots, primaryGaugeStyle);
   const rawWidth = Number(options.terminalWidth);
-  if (!Number.isFinite(rawWidth) || rawWidth <= 0) {
-    return baseCapsules.fullCapsule;
-  }
+  if (!Number.isFinite(rawWidth) || rawWidth <= 0) return base;
 
   // 预留右侧 1 列安全边距，和 `agy` 原生底栏右边缘对齐并避免 Windows `conhost`/`cmd.exe` 末列自动折行
   const maxWidth = Math.max(1, Math.floor(rawWidth) - 1);
@@ -1207,50 +1000,30 @@ export function formatCliStatusLineCapsule(slotCtx = {}, options = {}) {
     useColor,
   });
 
-  const tryCompose = (cap) =>
-    cliComposeBalancedThreeColumn(fullLeft, cap.fullCapsule, fullRight, maxWidth) ||
-    cliComposeBalancedThreeColumn(shortLeft, cap.fullCapsule, fullRight, maxWidth) ||
-    cliComposeBalancedThreeColumn(shortLeft, cap.compactCapsule, compactRight, maxWidth) ||
-    cliComposeBalancedThreeColumn('', cap.compactCapsule, compactRight, maxWidth);
+  const tryCompose = body =>
+    cliComposeBalancedThreeColumn(fullLeft, body, fullRight, maxWidth) ||
+    cliComposeBalancedThreeColumn(shortLeft, body, fullRight, maxWidth) ||
+    cliComposeBalancedThreeColumn(shortLeft, body, compactRight, maxWidth) ||
+    cliComposeBalancedThreeColumn('', body, compactRight, maxWidth);
 
-  const fullPrimary = cliComposeBalancedThreeColumn(
-    fullLeft,
-    baseCapsules.fullCapsule,
-    fullRight,
-    maxWidth
-  );
-  if (fullPrimary) return fullPrimary;
-
-  const primaryComposed = tryCompose(baseCapsules);
-  if (primaryComposed) return primaryComposed;
-
-  if (defaultUseGauge) {
-    const noGaugeCapsules = buildCapsulesForSlots(activeSlots, true, 'compact');
-    const noGaugeComposed = tryCompose(noGaugeCapsules);
-    if (noGaugeComposed) return noGaugeComposed;
+  const composed = tryCompose(base);
+  if (composed) return composed;
+  let body = base;
+  if (primaryGaugeStyle !== 'compact' || showCounts) {
+    body = render(activeSlots, 'compact', false);
+    const compact = tryCompose(body);
+    if (compact) return compact;
   }
-
-  let reducedSlots = [...activeSlots];
-  while (reducedSlots.length > 1) {
-    reducedSlots = cliStatusShedLowestPrioritySlot(reducedSlots);
-    const reducedCap = buildCapsulesForSlots(reducedSlots, true, primaryGaugeStyle);
-    const composed = tryCompose(reducedCap);
-    if (composed) return composed;
-    if (defaultUseGauge) {
-      const reducedPlain = buildCapsulesForSlots(reducedSlots, true, 'compact');
-      const composedPlain = tryCompose(reducedPlain);
-      if (composedPlain) return composedPlain;
-    }
+  while (activeSlots.length > 1) {
+    if (cliDisplayWidth(body) <= maxWidth) return body;
+    activeSlots = cliStatusShedLowestPrioritySlot(activeSlots);
+    body = render(activeSlots, 'compact', false);
+    const reduced = tryCompose(body);
+    if (reduced) return reduced;
   }
-
-  if (cliDisplayWidth(baseCapsules.fullCapsule) <= maxWidth) {
-    return baseCapsules.fullCapsule;
-  }
-  const minimalCap = buildCapsulesForSlots(reducedSlots, false, 'compact');
-  if (cliDisplayWidth(minimalCap.fullCapsule) <= maxWidth) {
-    return minimalCap.fullCapsule;
-  }
-  return minimalCap.slotsBody;
+  if (cliDisplayWidth(body) <= maxWidth) return body;
+  const last = cliRenderSingleSlot(activeSlots[0], slotCtx, { useColor, gaugeStyle: 'compact' });
+  return cliDisplayWidth(last) <= maxWidth ? last : '…';
 }
 
 /**

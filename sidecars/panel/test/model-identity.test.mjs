@@ -1816,7 +1816,7 @@ test('Gemini Helium, Nano Banana 3 (with 8K tier), and GPT-6.3 Astra / Healthcar
     ['gemini-helium-max', 'Gemini Helium (Max)', 'helium-max', 'helium max'],
     ['gemini-helium-xhigh', 'Gemini Helium (XHigh)', 'helium-xhigh', 'helium xhigh'],
     ['gemini-helium-high', 'Gemini Helium (High)', 'helium-high', 'helium high'],
-    ['gemini-helium-medium', 'Gemini Helium (Medium)', 'helium', 'helium'],
+    ['gemini-helium-medium', 'Gemini Helium (Medium)', 'helium', 'helium medium'],
     ['gemini-helium-low', 'Gemini Helium (Low)', 'helium-low', 'helium low'],
     ['gemini-helium-tiered', 'Gemini Helium (Tiered)', 'helium', 'helium'],
     ['gemini-helium-preview', 'Gemini Helium', 'helium', 'helium'],
@@ -1824,7 +1824,7 @@ test('Gemini Helium, Nano Banana 3 (with 8K tier), and GPT-6.3 Astra / Healthcar
     ['gemini-4-helium-max', 'Gemini Helium (Max)', 'helium-max', 'helium max'],
     ['gemini-4-helium-xhigh', 'Gemini Helium (XHigh)', 'helium-xhigh', 'helium xhigh'],
     ['gemini-4-helium-high', 'Gemini Helium (High)', 'helium-high', 'helium high'],
-    ['gemini-4-helium-medium', 'Gemini Helium (Medium)', 'helium', 'helium'],
+    ['gemini-4-helium-medium', 'Gemini Helium (Medium)', 'helium', 'helium medium'],
     ['gemini-4-helium-low', 'Gemini Helium (Low)', 'helium-low', 'helium low'],
   ];
   for (const [id, label, shortName, formattedShort] of heliumCases) {
@@ -4243,4 +4243,798 @@ test('Space-separated thinking effort formatting preserves model hyphens in shor
   assert.equal(compactionFull.baseText, 'gemini-neon xhigh');
   assert.equal(compactionFull.text, 'gemini-neon xhigh·压缩');
   assert.equal(compactionFull.title, 'gemini-neon·压缩');
+});
+
+test('concise effort display, -tiered-<effort> normalization, static placeholder conflict safety, and Neon-S estimated alias', async (t) => {
+  const prevLocale = i18nStore.getState().locale;
+  setI18nLanguage('zh-CN');
+  t.after(() => setI18nLanguage(prevLocale));
+
+  const dec26Ms = Date.parse('2026-12-26T08:40:00Z');
+  const h = backendHarness({ clock: () => dec26Ms });
+
+  // 1) Concise mode appends concrete effort tiers (notably medium) while preserving guards
+  const conciseEffortCases = [
+    [
+      { modelKey: 'MODEL_PLACEHOLDER_M557', modelShort: 'helium', modelLabel: 'Gemini Helium (Medium)', modelUpstream: 'gemini-4-helium' },
+      'helium medium',
+      'gemini-4-helium medium',
+    ],
+    [
+      { modelKey: 'gemini-4-neon-medium', modelShort: 'neon', modelLabel: 'Gemini Neon (Medium)', modelUpstream: 'gemini-4-neon' },
+      'neon medium',
+      'gemini-4-neon medium',
+    ],
+    [
+      { modelKey: 'gemini-3.8-flash-medium', modelShort: 'flash-3.8', modelLabel: 'Gemini 3.8 Flash (Medium)', modelUpstream: 'gemini-3.8-flash' },
+      '3.8-flash medium',
+      'gemini-3.8-flash medium',
+    ],
+    [
+      { modelKey: 'claude-opus-5-5-medium', modelShort: 'opus-5.5', modelLabel: 'Claude Opus 5.5 (Medium)', modelUpstream: 'claude-opus-5-5' },
+      'opus-5.5 medium',
+      'claude-opus-5-5 medium',
+    ],
+    [
+      { modelKey: 'MODEL_PLACEHOLDER_M198', modelShort: 'flash-3.5-lite', modelLabel: 'Gemini 3.5 Flash Lite', modelUpstream: 'gemini-3.5-flash-lite' },
+      '3.5-flash-lite',
+      'gemini-3.5-flash-lite',
+    ],
+    [
+      { modelKey: 'MODEL_PLACEHOLDER_M26', modelShort: 'opus', modelLabel: 'Claude Opus 4.6 (Thinking)', modelUpstream: 'claude-opus-4-6-thinking' },
+      'opus',
+      'claude-opus-4-6-thinking',
+    ],
+    [
+      { modelKey: 'gemini-helium-tiered', modelShort: 'helium', modelLabel: 'Gemini Helium (Tiered)', modelUpstream: 'gemini-helium-tiered' },
+      'helium',
+      'gemini-helium-tiered',
+    ],
+    [
+      { modelKey: 'MODEL_PLACEHOLDER_M37', modelShort: '3.1-pro-h', modelLabel: 'Gemini 3.1 Pro (High)', modelUpstream: 'gemini-3.1-pro-high' },
+      '3.1-pro-h',
+      'gemini-3.1-pro-high',
+    ],
+    [
+      { modelKey: 'qwen3-max', modelShort: 'qwen3-max', modelLabel: 'Qwen3 Max', modelUpstream: 'qwen3-max' },
+      'qwen3-max',
+      'qwen3-max',
+    ],
+    [
+      { modelKey: 'MODEL_PLACEHOLDER_M557', modelShort: 'helium·压缩', modelLabel: 'Gemini Helium (Medium) [自动压缩]', modelUpstream: 'gemini-4-helium·压缩', isCompactionStep: true },
+      'helium medium·压缩',
+      'gemini-4-helium medium·压缩',
+    ],
+  ];
+  for (const [target, expectedShort, expectedUpstream] of conciseEffortCases) {
+    assert.equal(
+      resolveModelDisplayInfo(target, { modelDisplayMode: 'short' }).text,
+      expectedShort,
+      `short display for ${target.modelKey}`
+    );
+    assert.equal(
+      resolveModelDisplayInfo(target, { modelDisplayMode: 'upstream' }).text,
+      expectedUpstream,
+      `upstream display for ${target.modelKey}`
+    );
+  }
+
+  // Grouped/mixed-tier breakdown rows never leak effort from representative upstreamName
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        shortName: 'helium',
+        label: 'Gemini Helium',
+        upstreamName: 'gemini-helium-high',
+        upstreamModels: ['gemini-helium-high', 'gemini-4-helium'],
+        calls: 5,
+      },
+      { modelDisplayMode: 'short' },
+      { preferLabelInShort: false }
+    ).text,
+    'helium'
+  );
+  assert.equal(
+    resolveModelDisplayInfo(
+      { shortName: 'helium', label: 'Gemini Helium', calls: 3 },
+      { modelDisplayMode: 'short' },
+      { preferLabelInShort: true }
+    ).text,
+    'Gemini Helium'
+  );
+
+  // 2) Real-world -tiered-<effort> slugs normalize to their catalogued effort tier
+  const hydroTieredHigh = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M530',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini 4 Hydrogen (High)',
+    'gemini-4-hydrogen-tiered-high',
+    dec26Ms
+  );
+  assert.equal(hydroTieredHigh.shortName, 'hydrogen-high');
+  assert.equal(hydroTieredHigh.label, 'Gemini Hydrogen (High)');
+  assert.equal(hydroTieredHigh.baseLabel, 'Gemini Hydrogen');
+  assert.equal(hydroTieredHigh.pricing?.input, 1.5);
+  assert.equal(hydroTieredHigh.isEstimatedPrice, false);
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M530',
+        modelShort: hydroTieredHigh.shortName,
+        modelLabel: hydroTieredHigh.label,
+        modelUpstream: 'gemini-4-hydrogen-tiered-high',
+      },
+      { modelDisplayMode: 'short' }
+    ).text,
+    'hydrogen high'
+  );
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M530',
+        modelShort: hydroTieredHigh.shortName,
+        modelLabel: hydroTieredHigh.label,
+        modelUpstream: 'gemini-4-hydrogen-tiered-high',
+      },
+      { modelDisplayMode: 'upstream' }
+    ).text,
+    'gemini-4-hydrogen-tiered-high'
+  );
+
+  const heliumTieredXhigh = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M562',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium (XHigh)',
+    'gemini-helium-tiered-xhigh',
+    dec26Ms
+  );
+  assert.equal(heliumTieredXhigh.shortName, 'helium-xhigh');
+  assert.equal(heliumTieredXhigh.label, 'Gemini Helium (XHigh)');
+  assert.equal(heliumTieredXhigh.pricing?.input, 1.5);
+  assert.equal(heliumTieredXhigh.isEstimatedPrice, false);
+
+  // Empty displayName + unmapped placeholder still formats and prices -tiered-<effort> cleanly
+  const hydroTieredNoDisplay = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    '',
+    'gemini-4-hydrogen-tiered-high',
+    dec26Ms
+  );
+  assert.equal(hydroTieredNoDisplay.shortName, 'hydrogen-high');
+  assert.equal(hydroTieredNoDisplay.label, 'Gemini Hydrogen (High)');
+  assert.equal(hydroTieredNoDisplay.pricing?.input, 1.5);
+
+  const heliumTieredExtraHigh = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    '',
+    'gemini-helium-tiered-extra-high',
+    dec26Ms
+  );
+  assert.equal(heliumTieredExtraHigh.shortName, 'helium-xhigh');
+  assert.equal(heliumTieredExtraHigh.label, 'Gemini Helium (XHigh)');
+
+  // Bare -tiered key yields to concrete display effort (not locked as concrete effort)
+  const bareTieredWithHighDisplay = h.resolveModelInfo(
+    'gemini-4-hydrogen-tiered',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Hydrogen (High)',
+    '',
+    dec26Ms
+  );
+  assert.equal(bareTieredWithHighDisplay.shortName, 'hydrogen-high');
+  assert.equal(bareTieredWithHighDisplay.pricing?.input, 1.5);
+
+  // Uncatalogued -tiered-<effort> slugs stay strictly unpriced
+  for (const unknownSlug of [
+    'gemini-xenon-tiered-high',
+    'gemini-4-hydrogen-tiered-ultra',
+    'gemini-3.1-pro-tiered-high',
+  ]) {
+    const res = h.resolveModelInfo(
+      'MODEL_PLACEHOLDER_M999',
+      new Map(),
+      'API_PROVIDER_GOOGLE_GEMINI',
+      '',
+      unknownSlug,
+      dec26Ms
+    );
+    assert.equal(res.pricing, null, `${unknownSlug} must remain unpriced`);
+  }
+
+  // 3) Static placeholder priority & conflict safety (M532 / M530 / M557 / M559 / M562)
+  const m532Bare = h.resolveModelInfo('MODEL_PLACEHOLDER_M532', new Map(), '', '', '', dec26Ms);
+  assert.equal(m532Bare.shortName, 'neon-high');
+  assert.equal(m532Bare.label, 'Gemini Neon (High)');
+  assert.equal(m532Bare.pricing?.input, 3.0);
+
+  const m557Bare = h.resolveModelInfo('MODEL_PLACEHOLDER_M557', new Map(), '', '', '', dec26Ms);
+  assert.equal(m557Bare.shortName, 'helium');
+  assert.equal(m557Bare.label, 'Gemini Helium (Medium)');
+  assert.equal(m557Bare.pricing?.input, 1.5);
+
+  // Conflicting concrete responseModel MUST override static M532 placeholder (never misbill as Neon)
+  const m532HeliumResp = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M532',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium (XHigh)',
+    'gemini-helium-xhigh',
+    dec26Ms
+  );
+  assert.equal(m532HeliumResp.modelId, 'gemini-helium-xhigh');
+  assert.equal(m532HeliumResp.shortName, 'helium-xhigh');
+  assert.equal(m532HeliumResp.label, 'Gemini Helium (XHigh)');
+  assert.equal(m532HeliumResp.pricing?.input, 1.5);
+
+  // Same-model explicit response effort reconciles tierless displayName so concise mode preserves medium
+  const m532NeonMediumResp = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M532',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon',
+    'gemini-neon-medium',
+    dec26Ms
+  );
+  assert.equal(m532NeonMediumResp.shortName, 'neon');
+  assert.equal(m532NeonMediumResp.label, 'Gemini Neon (Medium)');
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M532',
+        modelShort: m532NeonMediumResp.shortName,
+        modelLabel: m532NeonMediumResp.label,
+        modelUpstream: 'gemini-neon-medium',
+      },
+      { modelDisplayMode: 'short' }
+    ).text,
+    'neon medium'
+  );
+
+  // Dynamic map overrides static M532 placeholder
+  const dynOverride = new Map([
+    ['MODEL_PLACEHOLDER_M532', { modelId: 'gemini-helium-low', label: 'Gemini Helium (Low)' }],
+  ]);
+  const m532Dyn = h.resolveModelInfo('MODEL_PLACEHOLDER_M532', dynOverride, '', '', '', dec26Ms);
+  assert.equal(m532Dyn.shortName, 'helium-low');
+  assert.equal(m532Dyn.pricing?.input, 1.5);
+
+  // Uncatalogued concrete response under static M532 stays strictly unpriced
+  const m532Future = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M532',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    '',
+    'gemini-neon-future',
+    dec26Ms
+  );
+  assert.equal(m532Future.pricing, null);
+  assert.equal(m532Future.label, 'gemini-neon-future');
+
+  // 4) Neon-S whitelisted estimated alias (isolated from future upstream catalog additions to keep sync CI deterministic)
+  const { readFileSync } = await import('node:fs');
+  const realCatalogJson = JSON.parse(
+    readFileSync(new URL('../../../pricing-catalog.json', import.meta.url), 'utf8')
+  );
+  const catalogWithoutNeonS = structuredClone(realCatalogJson);
+  delete catalogWithoutNeonS.pricing['gemini-4-neon-s'];
+  delete catalogWithoutNeonS.pricing['gemini-neon-s'];
+  const hNoNeonS = backendHarness({ clock: () => dec26Ms, localCatalog: catalogWithoutNeonS });
+
+  const neonSReal = hNoNeonS.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M535',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (XHigh)',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(neonSReal.shortName, 'neon-xhigh');
+  assert.equal(neonSReal.label, 'Gemini Neon (XHigh)');
+  assert.equal(neonSReal.pricing?.input, 3.0);
+  assert.equal(neonSReal.isEstimatedPrice, true);
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M535',
+        modelShort: neonSReal.shortName,
+        modelLabel: neonSReal.label,
+        modelUpstream: 'gemini-4-neon-s',
+      },
+      { modelDisplayMode: 'short' }
+    ).text,
+    'neon xhigh'
+  );
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M535',
+        modelShort: neonSReal.shortName,
+        modelLabel: neonSReal.label,
+        modelUpstream: 'gemini-4-neon-s',
+      },
+      { modelDisplayMode: 'upstream' }
+    ).text,
+    'gemini-4-neon-s xhigh'
+  );
+
+  // Neon-S does NOT hardcode XHigh: medium corroboration resolves to medium
+  const neonSMedium = hNoNeonS.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (Medium)',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(neonSMedium.shortName, 'neon');
+  assert.equal(neonSMedium.label, 'Gemini Neon (Medium)');
+  assert.equal(neonSMedium.pricing?.input, 3.0);
+  assert.equal(neonSMedium.isEstimatedPrice, true);
+
+  // Neon-S without Neon corroboration or arbitrary unknown single-letter suffix stays unpriced
+  const neonSNoCorroboration = hNoNeonS.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    '',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(neonSNoCorroboration.pricing, null);
+
+  const neonZArbitrary = hNoNeonS.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M535',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (XHigh)',
+    'gemini-4-neon-z',
+    dec26Ms
+  );
+  assert.equal(neonZArbitrary.pricing, null);
+
+  // Cloud pricing update on Neon base rate alone propagates to Neon-S alias; exact gemini-4-neon-s entry overrides alias even with short:'neon'
+  const hCloud = backendHarness({
+    clock: () => dec26Ms,
+    localCatalog: catalogWithoutNeonS,
+    remoteCatalog: {
+      schemaVersion: 1,
+      catalogVersion: '2099.01.01.1',
+      updatedAt: '2099-01-01T00:00:00Z',
+      pricing: {
+        'gemini-4-neon': { input: 3.5, cache: 0.18, output: 17.5, short: 'neon', family: 'Gemini' },
+      },
+    },
+  });
+  const neonSAfterCloudRate = hCloud.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M535',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (XHigh)',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(neonSAfterCloudRate.pricing?.input, 3.5);
+  assert.equal(neonSAfterCloudRate.shortName, 'neon-xhigh');
+  assert.equal(neonSAfterCloudRate.isEstimatedPrice, true);
+
+  const hExactSameShort = backendHarness({
+    clock: () => dec26Ms,
+    remoteCatalog: {
+      schemaVersion: 1,
+      catalogVersion: '2099.01.02.1',
+      updatedAt: '2099-01-02T00:00:00Z',
+      pricing: {
+        'gemini-4-neon-s': { input: 2.25, cache: 0.12, output: 11.25, short: 'neon', family: 'Gemini' },
+      },
+    },
+  });
+  const exactNeonSSameShort = hExactSameShort.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M535',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (XHigh)',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(exactNeonSSameShort.pricing?.input, 2.25);
+  assert.equal(exactNeonSSameShort.isEstimatedPrice, false);
+
+  const hExact = backendHarness({
+    clock: () => dec26Ms,
+    remoteCatalog: {
+      schemaVersion: 1,
+      catalogVersion: '2099.01.03.1',
+      updatedAt: '2099-01-03T00:00:00Z',
+      pricing: {
+        'gemini-4-neon-s': { input: 2.25, cache: 0.12, output: 11.25, short: 'neon-s', family: 'Gemini' },
+      },
+    },
+  });
+  const exactNeonS = hExact.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M535',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (XHigh)',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(exactNeonS.pricing?.input, 2.25);
+  assert.equal(exactNeonS.shortName, 'neon-s');
+  assert.equal(exactNeonS.isEstimatedPrice, false);
+
+  // Dynamic mapping directly to gemini-4-neon-s with empty responseModel resolves as estimated Neon
+  const dynNeonSMap = new Map([
+    ['MODEL_PLACEHOLDER_M999', { modelId: 'gemini-4-neon-s', label: 'Gemini Neon (XHigh)' }],
+  ]);
+  const dynNeonS = hCloud.resolveModelInfo('MODEL_PLACEHOLDER_M999', dynNeonSMap, '', '', '', dec26Ms);
+  assert.equal(dynNeonS.pricing?.input, 3.5);
+  assert.equal(dynNeonS.shortName, 'neon-xhigh');
+  assert.equal(dynNeonS.isEstimatedPrice, true);
+
+  // P0/P1/P2 review regressions:
+  // (a) Static placeholder M532 + conflicting concrete display (Helium Medium) + empty responseModel bills Helium ($1.50), never Neon ($3)
+  const m532HeliumDisplayOnly = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M532',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium (Medium)',
+    '',
+    dec26Ms
+  );
+  assert.equal(m532HeliumDisplayOnly.pricing?.input, 1.5);
+  assert.equal(m532HeliumDisplayOnly.shortName, 'helium');
+  assert.equal(m532HeliumDisplayOnly.label, 'Gemini Helium (Medium)');
+
+  // (b) Concrete raw key gemini-neon-high yields to conflicting concrete response gemini-helium-tiered-medium ($1.50)
+  const rawNeonVsHeliumTiered = h.resolveModelInfo(
+    'gemini-neon-high',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    '',
+    'gemini-helium-tiered-medium',
+    dec26Ms
+  );
+  assert.equal(rawNeonVsHeliumTiered.pricing?.input, 1.5);
+  assert.equal(rawNeonVsHeliumTiered.shortName, 'helium');
+  assert.equal(rawNeonVsHeliumTiered.label, 'Gemini Helium (Medium)');
+
+  // (c) Display-only gemini-3.1-pro-tiered-high with unmapped placeholder stays strictly unpriced (no gemini-3.1-pro-tiered entry)
+  const displayOnlyProTiered = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'gemini-3.1-pro-tiered-high',
+    '',
+    dec26Ms
+  );
+  assert.equal(displayOnlyProTiered.pricing, null);
+
+  // (d) M557 + tierless display "Gemini Helium" + tierless response "gemini-4-helium" preserves Medium in label & concise display
+  const m557TierlessDisplay = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M557',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium',
+    'gemini-4-helium',
+    dec26Ms
+  );
+  assert.equal(m557TierlessDisplay.label, 'Gemini Helium (Medium)');
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M557',
+        modelShort: m557TierlessDisplay.shortName,
+        modelLabel: m557TierlessDisplay.label,
+        modelUpstream: 'gemini-4-helium',
+      },
+      { modelDisplayMode: 'short' }
+    ).text,
+    'helium medium'
+  );
+
+  // (e) M532 / M535 static placeholders yield to explicit Medium display when response is bare tiered or Neon-S
+  const m532MediumBareTiered = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M532',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (Medium)',
+    'gemini-neon-tiered',
+    dec26Ms
+  );
+  assert.equal(m532MediumBareTiered.label, 'Gemini Neon (Medium)');
+  assert.equal(m532MediumBareTiered.shortName, 'neon');
+
+  const m535MediumNeonS = hNoNeonS.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M535',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (Medium)',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(m535MediumNeonS.label, 'Gemini Neon (Medium)');
+  assert.equal(m535MediumNeonS.shortName, 'neon');
+  assert.equal(m535MediumNeonS.isEstimatedPrice, true);
+
+  // (f) xlow suffix formats cleanly in formatGenericModelSlug & resolveModelInfo
+  const hXlow = backendHarness({
+    clock: () => dec26Ms,
+    remoteCatalog: {
+      schemaVersion: 1,
+      catalogVersion: '2099.01.04.1',
+      updatedAt: '2099-01-04T00:00:00Z',
+      pricing: {
+        'gemini-3.5-flash-tiered': { input: 0.75, cache: 0.075, output: 3.75, short: 'flash-3.5', family: 'Gemini' },
+      },
+    },
+  });
+  const xlowRes = hXlow.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    '',
+    'gemini-3.5-flash-tiered-xlow',
+    dec26Ms
+  );
+  assert.equal(xlowRes.label, 'Gemini 3.5 Flash (Extra Low)');
+  assert.equal(xlowRes.shortName, 'flash-3.5-xlow');
+  assert.equal(xlowRes.pricing?.input, 0.3);
+
+  // (g) English locale compaction suffix remains deterministic
+  setI18nLanguage('en-US');
+  const enCompaction = resolveModelDisplayInfo(
+    {
+      modelKey: 'MODEL_PLACEHOLDER_M557',
+      modelShort: 'helium·compact',
+      modelLabel: 'Gemini Helium (Medium) [auto-compact]',
+      modelUpstream: 'gemini-4-helium·compact',
+      isCompactionStep: true,
+    },
+    { modelDisplayMode: 'short' }
+  );
+  assert.equal(enCompaction.text, 'helium medium·compact');
+
+  // Round-2 re-check regressions:
+  // (h) Empty dynamic M532 entry (synthesized placeholder label from buildDynamicModelMap) still yields to concrete Helium Medium display
+  const emptyDynM532Map = h.buildDynamicModelMap([{ modelOrAlias: { model: 'MODEL_PLACEHOLDER_M532' } }]);
+  const m532EmptyDynHeliumDisplay = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M532',
+    emptyDynM532Map,
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium (Medium)',
+    '',
+    dec26Ms
+  );
+  assert.equal(m532EmptyDynHeliumDisplay.pricing?.input, 1.5);
+  assert.equal(m532EmptyDynHeliumDisplay.shortName, 'helium');
+  assert.equal(m532EmptyDynHeliumDisplay.label, 'Gemini Helium (Medium)');
+
+  // (i) Unmapped M999 + Gemini Neon (XHigh) + exact gemini-4-neon-s ($2.25/M, short:'neon') keeps $2.25/M (never overwritten by tieredDisplayMatch $3/M)
+  const m999ExactNeonS = hExactSameShort.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (XHigh)',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(m999ExactNeonS.pricing?.input, 2.25);
+  assert.equal(m999ExactNeonS.isEstimatedPrice, false);
+
+  // (j) Display-only -tiered-<missing-effort> slugs stay strictly unpriced even when <base>-tiered exists
+  for (const missingEffortTiered of ['gemini-neon-tiered-max', 'gemini-4-hydrogen-tiered-xlow']) {
+    const res = h.resolveModelInfo(
+      'MODEL_PLACEHOLDER_M999',
+      new Map(),
+      'API_PROVIDER_GOOGLE_GEMINI',
+      missingEffortTiered,
+      '',
+      dec26Ms
+    );
+    assert.equal(res.pricing, null, `${missingEffortTiered} display-only must remain unpriced`);
+  }
+
+  // (k) Static placeholder M532 + uncatalogued conflicting concrete display stays strictly unpriced (never silently bills Neon $3/M)
+  for (const unknownConflictingDisplay of ['gemini-3.1-pro-tiered-high', 'Gemini Xenon (Medium)']) {
+    const res = h.resolveModelInfo(
+      'MODEL_PLACEHOLDER_M532',
+      new Map(),
+      'API_PROVIDER_GOOGLE_GEMINI',
+      unknownConflictingDisplay,
+      '',
+      dec26Ms
+    );
+    assert.equal(res.pricing, null, `M532 + ${unknownConflictingDisplay} must remain unpriced`);
+  }
+
+  // (l) Rejected cross-model raw key gemini-neon-high never leaks "high" onto tierless gemini-helium display
+  const neonKeyHeliumResp = h.resolveModelInfo(
+    'gemini-neon-high',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    '',
+    'gemini-helium',
+    dec26Ms
+  );
+  assert.equal(neonKeyHeliumResp.pricing?.input, 1.5);
+  assert.equal(neonKeyHeliumResp.shortName, 'helium');
+  assert.equal(neonKeyHeliumResp.label, 'Gemini Helium');
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'gemini-neon-high',
+        modelShort: neonKeyHeliumResp.shortName,
+        modelLabel: neonKeyHeliumResp.label,
+        modelUpstream: 'gemini-helium',
+      },
+      { modelDisplayMode: 'short' }
+    ).text,
+    'helium'
+  );
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'gemini-neon-high',
+        modelShort: neonKeyHeliumResp.shortName,
+        modelLabel: neonKeyHeliumResp.label,
+        modelUpstream: 'gemini-helium',
+      },
+      { modelDisplayMode: 'upstream' }
+    ).text,
+    'gemini-helium'
+  );
+
+  // Final re-check regressions:
+  // (m) Dynamic mapping directly to exact gemini-4-neon-s ($2.25/M, short:'neon') with empty responseModel keeps $2.25/M
+  const dynExactNeonS = hExactSameShort.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    dynNeonSMap,
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Neon (XHigh)',
+    '',
+    dec26Ms
+  );
+  assert.equal(dynExactNeonS.pricing?.input, 2.25);
+  assert.equal(dynExactNeonS.isEstimatedPrice, false);
+
+  // (n) Dynamic M532 with only an uncatalogued label (no modelId, no response) does NOT inherit static Neon $3/M
+  for (const uncataloguedDynLabel of ['Gemini Xenon (Medium)', 'gemini-3.1-pro-tiered-high']) {
+    const dynLabelOnlyMap = h.buildDynamicModelMap([
+      { modelOrAlias: { model: 'MODEL_PLACEHOLDER_M532' }, label: uncataloguedDynLabel },
+    ]);
+    const res = h.resolveModelInfo(
+      'MODEL_PLACEHOLDER_M532',
+      dynLabelOnlyMap,
+      'API_PROVIDER_GOOGLE_GEMINI',
+      '',
+      '',
+      dec26Ms
+    );
+    assert.equal(res.pricing, null, `M532 dyn label-only ${uncataloguedDynLabel} must remain unpriced`);
+  }
+
+  // (o) Versioned Flash mismatch (gemini-3.8-flash-low key vs gemini-3.7-flash response) does NOT leak "low"
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'gemini-3.8-flash-low',
+        modelShort: 'flash-3.7',
+        modelLabel: 'Gemini 3.7 Flash',
+        modelUpstream: 'gemini-3.7-flash',
+      },
+      { modelDisplayMode: 'short' }
+    ).text,
+    '3.7-flash'
+  );
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'gemini-3.8-flash-low',
+        modelShort: 'flash-3.7',
+        modelLabel: 'Gemini 3.7 Flash',
+        modelUpstream: 'gemini-3.7-flash',
+      },
+      { modelDisplayMode: 'upstream' }
+    ).text,
+    'gemini-3.7-flash'
+  );
+
+  // Holistic audit stabilization regressions:
+  // (p) Dynamic mapping M999 -> gemini-4-neon-s yields to concrete responseModel gemini-helium-medium ($1.50/M, never Neon $3/M)
+  const dynNeonSVsHelium = hNoNeonS.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    dynNeonSMap,
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium (Medium)',
+    'gemini-helium-medium',
+    dec26Ms
+  );
+  assert.equal(dynNeonSVsHelium.pricing?.input, 1.5);
+  assert.equal(dynNeonSVsHelium.shortName, 'helium');
+  assert.equal(dynNeonSVsHelium.label, 'Gemini Helium (Medium)');
+  assert.equal(dynNeonSVsHelium.isEstimatedPrice, false);
+
+  // (q) Dynamic config with only modelId: 'gemini-4-neon-s' (no explicit label) does NOT self-corroborate
+  const dynNeonSNoLabelMap = hNoNeonS.buildDynamicModelMap([
+    { modelOrAlias: { model: 'MODEL_PLACEHOLDER_M999' }, modelId: 'gemini-4-neon-s' },
+  ]);
+  const dynNeonSNoLabelRes = hNoNeonS.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    dynNeonSNoLabelMap,
+    'API_PROVIDER_GOOGLE_GEMINI',
+    '',
+    '',
+    dec26Ms
+  );
+  assert.equal(dynNeonSNoLabelRes.pricing, null);
+
+  // (r) Same-version variant mismatch (gemini-3.5-flash-low key vs gemini-3.5-flash-lite response) does NOT leak "low"
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'gemini-3.5-flash-low',
+        modelShort: 'flash-3.5-lite',
+        modelLabel: 'Gemini 3.5 Flash Lite',
+        modelUpstream: 'gemini-3.5-flash-lite',
+      },
+      { modelDisplayMode: 'short' }
+    ).text,
+    '3.5-flash-lite'
+  );
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'gemini-3.5-flash-low',
+        modelShort: 'flash-3.5-lite',
+        modelLabel: 'Gemini 3.5 Flash Lite',
+        modelUpstream: 'gemini-3.5-flash-lite',
+      },
+      { modelDisplayMode: 'upstream' }
+    ).text,
+    'gemini-3.5-flash-lite'
+  );
+
+  // (s) Duplicate gemini-4-neon-s in both displayName and responseModel does NOT self-corroborate
+  const dupNeonSRes = hNoNeonS.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M999',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'gemini-4-neon-s',
+    'gemini-4-neon-s',
+    dec26Ms
+  );
+  assert.equal(dupNeonSRes.pricing, null);
+
+  // (t) GPT Pro / Astra / Rosalind sub-variants never inherit effort from base GPT keys
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'gpt-5.4-low',
+        modelShort: 'gpt-5.4-pro',
+        modelLabel: 'GPT-5.4 Pro',
+        modelUpstream: 'gpt-5.4-pro',
+      },
+      { modelDisplayMode: 'short' }
+    ).text,
+    'gpt-5.4-pro'
+  );
+  assert.equal(
+    resolveModelDisplayInfo(
+      {
+        modelKey: 'gpt-5.4-low',
+        modelShort: 'gpt-5.4-pro',
+        modelLabel: 'GPT-5.4 Pro',
+        modelUpstream: 'gpt-5.4-pro',
+      },
+      { modelDisplayMode: 'upstream' }
+    ).text,
+    'gpt-5.4-pro'
+  );
 });

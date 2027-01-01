@@ -538,22 +538,18 @@
 @keyframes wm-popover-in {
   from {
     opacity: 0;
-    transform: translateY(-3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 @keyframes wm-popover-in-up {
   from {
     opacity: 0;
-    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -1025,6 +1021,23 @@
   z-index: 2147483002;
   transform-origin: top left;
   animation: wm-popover-in var(--dur-instant) var(--ease-fast);
+}
+
+/* Top-level sibling portal layer for CustomSelect menus inside Shadow DOM overlays */
+.wm-select-portal-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483010;
+}
+
+.wm-select-portal-slot {
+  position: fixed;
+  pointer-events: none;
+}
+
+.wm-select-portal-slot > .select-menu {
+  pointer-events: auto;
 }
 
 .wm-popover-panel.is-above {

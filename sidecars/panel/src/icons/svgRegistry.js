@@ -34,6 +34,10 @@ export const SVG_ICON_DEFS = Object.freeze({
   'chevron-left': [
     { tag: 'path', attrs: { d: 'M9.8 4l-4 4 4 4' } },
   ],
+  'chevrons-up-down': [
+    { tag: 'path', attrs: { d: 'M5 6.2L8 3.2l3 3' } },
+    { tag: 'path', attrs: { d: 'M5 9.8L8 12.8l3-3' } },
+  ],
   layers: [
     { tag: 'path', attrs: { d: 'M8 2L2 5.2 8 8.4l6-3.2L8 2z' } },
     { tag: 'path', attrs: { d: 'M2 8.2L8 11.4l6-3.2' } },

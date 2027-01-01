@@ -3608,7 +3608,23 @@ test('Inline steps filter dropdowns use concentric radii, sans tabular meta nume
   );
   assert.match(
     stylesCss,
-    /\[data-ui-theme="liquid-glass"\] \.select-option\.is-selected:hover,\s*\[data-ui-theme="liquid-glass"\] \.select-option\.is-selected\.is-focused\s*\{\s*background:\s*var\(--lg-accent-soft-hover\);\s*\}/
+    /\[data-ui-theme="liquid-glass"\] \.select-option\.is-selected:hover,\s*\[data-ui-theme="liquid-glass"\] \.select-option\.is-selected\.is-focused\s*\{\s*background:\s*var\(--lg-select-opt-selected-hover-bg\);\s*\}/
+  );
+  assert.match(
+    stylesCss,
+    /\.wm-select-portal-layer\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*2147483010;/
+  );
+  assert.match(
+    stylesCss,
+    /\[data-ui-theme="liquid-glass"\] \.select-menu\s*\{[^}]*border-radius:\s*20px;[^}]*background:\s*var\(--lg-select-glass-bg\);[^}]*backdrop-filter:\s*var\(--lg-select-glass-backdrop\);/
+  );
+  assert.match(
+    stylesCss,
+    /\[data-ui-theme="liquid-glass"\] \.select-menu::before\s*\{[^}]*background:\s*var\(--lg-select-glass-rim\);/
+  );
+  assert.match(
+    stylesCss,
+    /\[data-ui-theme="liquid-glass"\] \.form-row > \.custom-select > \.select-trigger\s*\{[^}]*background:\s*var\(--lg-select-trigger-bg\);[^}]*box-shadow:\s*var\(--lg-select-trigger-shadow\);/
   );
   assert.match(
     stylesCss,

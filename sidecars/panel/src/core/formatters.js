@@ -550,16 +550,89 @@ const THINKING_EFFORT_HAS_RE =
 const THINKING_EFFORT_SUFFIX_RE =
   /(?:^|[-_\s(])(xhigh|extra[-_\s]?high|extra[-_\s]?low|extra|high|medium|low|minimal|xlow|max|thinking)(?:\s*\))?$/i;
 
+const SHORT_CONCRETE_EFFORT_SUFFIX_RE =
+  /(?:^|[-_\s(])(xhigh|extra[-_\s]?high|extra[-_\s]?low|extra|high|medium|low|minimal|xlow|max)(?:\s*\))?$/i;
+
+const SHORT_ABBREV_EFFORT_TAIL_RE = /-(?:h|l|m|xh)$/i;
+
 const SHORT_EFFORT_SUFFIX_FORMAT_RE =
   /^(.+?)-(xhigh|extra[-_]?high|extra[-_]?low|extra|high|medium|low|minimal|xlow|max|thinking)$/;
 
 const PROPER_NAME_EFFORT_LIKE_RE = /^qwen\d*(?:\.\d+)?-max$/i;
 
-function extractThinkingEffortSuffix(candidates) {
+const KNOWN_MODEL_IDENTITY_STEM_RE =
+  /(?:^|[-_\s(])(argon|carbon|neon|hydrogen|helium|helix|opus|sonnet|haiku|fable|mythos|nano-banana|flash|pro|gpt|o[134])(?:$|[-_\s.)])/i;
+
+const VERSIONED_IDENTITY_STEMS = new Set([
+  'opus',
+  'sonnet',
+  'haiku',
+  'fable',
+  'mythos',
+  'nano-banana',
+  'flash',
+  'pro',
+  'gpt',
+]);
+
+const MODEL_VARIANT_QUALIFIER_RE =
+  /(?:^|[-_\s(])(lite|image|img|mini|nano|pro|codex|astra|rosalind|research|discovery|oss|healthcare|hc|law|cyber|sol|terra|luna)(?=$|[-_\s.)])/gi;
+
+function extractKnownModelIdentity(raw) {
+  const clean = stripCompactionMarker(String(raw ?? '')).trim().toLowerCase();
+  if (!clean || /^model_placeholder_/i.test(clean)) {
+    return { stem: '', version: '', variants: '' };
+  }
+  const match = clean.match(KNOWN_MODEL_IDENTITY_STEM_RE);
+  if (!match) return { stem: '', version: '', variants: '' };
+  const stem = match[1];
+  let version = '';
+  if (VERSIONED_IDENTITY_STEMS.has(stem)) {
+    const dashedVer = clean.match(
+      new RegExp(`(?:^|[-_\\s(])(\\d+(?:[.-]\\d+)?)[-\\s_]+${stem}(?:$|[-_\\s.)])`, 'i')
+    );
+    const trailingVer = clean.match(
+      new RegExp(`(?:^|[-_\\s(])${stem}[-\\s_]+(\\d+(?:[.-]\\d+)?)(?:$|[-_\\s.)])`, 'i')
+    );
+    const rawVer = (dashedVer && dashedVer[1]) || (trailingVer && trailingVer[1]) || '';
+    version = rawVer ? rawVer.replace(/-/g, '.') : '';
+  }
+  const variantSet = new Set();
+  for (const m of clean.matchAll(MODEL_VARIANT_QUALIFIER_RE)) {
+    const q = m[1].toLowerCase();
+    if (q === stem) continue;
+    if (q === 'img') variantSet.add('image');
+    else if (q === 'hc') variantSet.add('healthcare');
+    else variantSet.add(q);
+  }
+  const variants = [...variantSet].sort().join(',');
+  return { stem, version, variants };
+}
+
+function isEffortHintCompatibleWithBase(hint, baseIdentity) {
+  if (!baseIdentity || !baseIdentity.stem) return true;
+  const hintIdentity = extractKnownModelIdentity(hint);
+  if (!hintIdentity.stem) return true;
+  if (hintIdentity.stem !== baseIdentity.stem) return false;
+  if (baseIdentity.version && hintIdentity.version && baseIdentity.version !== hintIdentity.version) {
+    return false;
+  }
+  if (baseIdentity.variants !== hintIdentity.variants) {
+    return false;
+  }
+  return true;
+}
+
+function extractThinkingEffortSuffix(
+  candidates,
+  { includeThinking = true, baseIdentity = null } = {}
+) {
+  const re = includeThinking ? THINKING_EFFORT_SUFFIX_RE : SHORT_CONCRETE_EFFORT_SUFFIX_RE;
   for (const raw of candidates) {
     const clean = stripCompactionMarker(String(raw ?? '')).trim();
     if (!clean) continue;
-    const match = clean.match(THINKING_EFFORT_SUFFIX_RE);
+    if (!isEffortHintCompatibleWithBase(clean, baseIdentity)) continue;
+    const match = clean.match(re);
     if (!match) continue;
     const token = match[1].toLowerCase().replace(/[\s_]+/g, '-');
     if (token === 'extra-high' || token === 'extrahigh' || token === 'extra') return 'xhigh';
@@ -584,10 +657,16 @@ function formatShortEffortSpacing(name) {
   return `${match[1]} ${effort}`;
 }
 
-function appendThinkingEffortIfMissing(baseName, hintCandidates) {
+function appendThinkingEffortIfMissing(
+  baseName,
+  hintCandidates,
+  { includeThinking = true, guardAbbrevSuffix = false } = {}
+) {
   const base = String(baseName ?? '').trim();
   if (!base || THINKING_EFFORT_HAS_RE.test(base)) return base;
-  const effort = extractThinkingEffortSuffix(hintCandidates);
+  if (guardAbbrevSuffix && SHORT_ABBREV_EFFORT_TAIL_RE.test(base)) return base;
+  const baseIdentity = extractKnownModelIdentity(base);
+  const effort = extractThinkingEffortSuffix(hintCandidates, { includeThinking, baseIdentity });
   return effort ? `${base} ${effort}` : base;
 }
 
@@ -901,9 +980,20 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
           : formatGeminiShortAlias(cleanRawBase)
         : formatGeminiShortAlias(cleanRawBase)
       : cleanRawBase;
+  const isAggregateTarget =
+    Array.isArray(target.upstreamModels) || typeof target.calls === 'number';
+  const singleStepResponseHints = isAggregateTarget
+    ? []
+    : [responseText, upstreamText].filter((s) => s && !s.includes(' / '));
   const baseText = showUpstream
     ? appendThinkingEffortIfMissing(rawDisplayBase, [shortText, labelText, modelKeyText])
-    : rawDisplayBase;
+    : modelDisplayMode === 'short' && !preferLabelInShort
+      ? appendThinkingEffortIfMissing(
+          rawDisplayBase,
+          [shortText, labelText, modelKeyText, ...singleStepResponseHints],
+          { includeThinking: false, guardAbbrevSuffix: true }
+        )
+      : rawDisplayBase;
   const text = `${baseText}${compactionSuffix}`;
   const fullUpstreamWithSuffix = `${cleanRawBase}${compactionSuffix}`;
   const standardTitle =

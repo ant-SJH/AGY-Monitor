@@ -2,21 +2,61 @@
 
 All notable changes to **AGY Monitor** are documented in this file.
 
+## [1.4.1] - 2026-12
+
+### 更新内容
+
+1. **减少 CLI 状态栏超时**：超大对话只读取近期步骤，累计数据优先取自 CLI 或同会话快照。多个窗口各自缓存，互不覆盖。
+2. **精简 CLI 状态栏**：统一使用英文短标签，默认背景透明。速度、首字延迟、缓存命中率、上下文占用和单步费用按数值变色。桌面端语言不变。
+3. **区分多会话状态**：空闲时显示 `Idle`，开始生成时显示 `Generating`。仅当前会话等待审批时显示 `Waiting`。
+
+感谢 [@followcat](https://github.com/followcat) 在 [#8](https://github.com/infinitex233/AGY-Monitor/pull/8) 中定位性能瓶颈并贡献 SQLite 读取优化和测试用例。
+
+### What's Changed
+
+1. **Reduced CLI statusline timeouts**: Very large sessions read only recent steps and use CLI totals or a matching snapshot when available. Separate session caches prevent competing windows from overwriting each other.
+2. **Simplified CLI statusline**: Short English labels and a transparent background highlight color-coded speed, time to first token, cache hit rate, context usage, and step cost. Desktop language settings stay unchanged.
+3. **Clearer session status**: The CLI shows `Idle` when inactive and `Generating` while generation starts. Only the session awaiting approval shows `Waiting`.
+
+Thanks to [@followcat](https://github.com/followcat) for diagnosing the slowdown and contributing SQLite optimizations and tests in [#8](https://github.com/infinitex233/AGY-Monitor/pull/8).
+
+[Full Changelog](https://github.com/infinitex233/AGY-Monitor/compare/v1.4.0...v1.4.1)
+
+## [1.4.0] - 2026-12
+
+### 更新内容
+
+1. **升级液态玻璃下拉浮层**：下拉菜单改为顶层玻璃折射层渲染，补齐明暗折射质感、镜面亮边与双箭头图标，并支持菜单互斥与键盘焦点衔接。
+2. **根治浮层与滑块位移抖动**：消除下拉框、弹窗与标签页滑块打开或切换时的像素左跳与弹性过冲，缩放与边缘贴合定位更稳。
+3. **补齐简洁模式思考强度显示**：`helium medium` 等 `medium` 档位模型在简洁模式下完整显示思考强度，并修正设置项「原始 ID（如 `gemini-4-neon high`）」文案示例。
+4. **修复多档位与变体模型计费识别**：支持 `-tiered-<effort>` 组合模型（如 `hydrogen high`、`helium xhigh`）正常识别与计费，并为 `gemini-4-neon-s` 提供参考估价支持。
+5. **加固账本安全与 CLI 状态栏一致性**：修复损坏账本隔离失败误删原文件风险、下拉刷新按条目保焦，以及 CLI 状态栏价格缓存失效与旧快照步骤防串用。
+
+### What's Changed
+
+1. **Upgraded Liquid Glass dropdowns**: Render select menus on a top-level frosted glass layer with light/dark refraction, specular rims, dual chevrons, mutual exclusion, and keyboard focus handoff.
+2. **Eliminated popup and glider pixel jumps**: Remove opening shifts and spring overshoot across dropdowns, popovers, and segmented gliders for rock-steady positioning under CSS zoom and edge clamping.
+3. **Complete thinking-effort display in short mode**: Show `medium` effort tiers (such as `helium medium`) in concise mode and refine the Settings label to Raw ID (e.g. `gemini-4-neon high`).
+4. **Fixed tiered and variant model pricing**: Recognize and price `-tiered-<effort>` routes (such as `hydrogen high` and `helium xhigh`) cleanly and add estimated Neon pricing for `gemini-4-neon-s`.
+5. **Hardened ledger safety & CLI statusline**: Preserve corrupt SQLite originals if quarantine fails, track highlighted sessions by value across refreshes, and prevent stale CLI statusline costs or anomalies.
+
+[Full Changelog](https://github.com/infinitex233/AGY-Monitor/compare/v1.3.10...v1.4.0)
+
 ## [1.3.10] - 2026-12
 
 ### 更新内容
 
-- 适配新版 Gemini 模型命名并补齐定价目录：为 `Gemini Neon / Carbon / Argon / Hydrogen / Helium / Helix` 补全无 `4` 键名（含 `gemini-carbon-*`、`gemini-argon-*` 及其历史费率阶段与部署别名），统一前后端模型标签、短名、编排器标注与历史用量归并，并在运行时加载与上游价格同步工作流中自动保持新旧键双向对齐。
-- 优化思考强度展示格式：简洁模式下保留模型本体连字符，思考强度改用空格分隔（如 `neon high`、`3.8-flash high`、`opus-5.5 xhigh`）；完整模式下原始上游 ID 已含档位时原样保留，未含档位时以空格补显（如 `gemini-neon high`、`gemini-3.8-flash-n high`），悬停提示保留原始上游 ID，同时统一新旧及空格/连字符格式的颜色映射。
-- 修复编排器与多档位解析边界：修复不透明 `gemini-pro-orchestrator` 与历史占位符的计价优先级，支持空格分隔的模型与档位名称（如 `Gemini Neon Extra High`、`Orchestrator Gemini Neon High`），CLI `statusLine` 避免重复展示思考强度，步骤表模型筛选与列宽测算同步统一。
-- 完善文档视觉展示：为中英文 README 补充深色模式预览图与透明背景图标，并同步更新设置页及文档中的模型名称示例。
+1. **适配新版 Gemini 模型命名**：支持去掉 `4` 后的 Gemini 元素模型（Neon / Carbon / Argon / Hydrogen / Helium / Helix）识别与计费，新旧历史用量自动归并。
+2. **优化思考强度显示**：简洁模式改用空格分隔思考强度（如 `neon high`、`3.8-flash high`）；完整模式自动补显缺失的思考档位，各格式颜色保持一致。
+3. **修复模型与状态栏解析问题**：修正部分编排器路由的计价优先级、空格分隔档位解析，以及 CLI 状态栏重复显示思考强度的问题。
+4. **更新文档配图**：为中英文 README 补充深色模式预览图与透明背景图标。
 
 ### What's Changed
 
-- Adopt updated Gemini model naming and expand pricing catalog coverage: add non-`4` catalog entries for `Gemini Neon / Carbon / Argon / Hydrogen / Helium / Helix` (including `gemini-carbon-*` and `gemini-argon-*` with historical rate phases and deployment aliases), unify model labels, short names, orchestrator annotations, and historical usage aggregation across frontend and backend, and maintain bidirectional alias parity in runtime catalog loading and upstream pricing sync.
-- Refine thinking-effort display formatting: keep hyphens inside model names while separating trailing thinking effort with a space in short mode (e.g. `neon high`, `3.8-flash high`, `opus-5.5 xhigh`); in full mode, preserve raw upstream IDs that already include a tier verbatim and append space-separated effort only when absent (e.g. `gemini-neon high`, `gemini-3.8-flash-n high`) with raw IDs in tooltips, keeping deterministic model colors consistent across formats.
-- Fix orchestrator pricing and effort-parsing edge cases: resolve pricing priority for opaque `gemini-pro-orchestrator` routes and legacy placeholders, parse space-separated model and effort labels (e.g. `Gemini Neon Extra High`, `Orchestrator Gemini Neon High`), prevent duplicate effort display in CLI `statusLine`, and align step-table model filtering and width measurement.
-- Polish documentation assets: add dark-mode preview screenshots and a transparent icon to the English and Chinese READMEs, and update model name examples across settings and documentation.
+1. **Updated Gemini model naming**: Recognize and price the non-`4` Gemini element models (Neon, Carbon, Argon, Hydrogen, Helium, Helix) and merge legacy/new usage history seamlessly.
+2. **Cleaner thinking-effort formatting**: Separate thinking effort with a space in short mode (e.g. `neon high`, `3.8-flash high`), append missing effort in full mode, and keep model colors consistent across formats.
+3. **Fixed model & CLI statusline parsing**: Resolve orchestrator routing pricing priority, space-separated effort labels, and duplicate thinking-effort display in the CLI statusline.
+4. **Refreshed documentation visuals**: Add dark-mode preview screenshots and a transparent icon to the English and Chinese READMEs.
 
 [Full Changelog](https://github.com/infinitex233/AGY-Monitor/compare/v1.3.9...v1.3.10)
 

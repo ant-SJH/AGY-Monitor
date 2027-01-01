@@ -65,17 +65,17 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /tmp/upstream-conflict-seen.txt
-          key: upstream-conflict-v2-${{ steps.check.outputs.conflict_key }}-${{ steps.check.outputs.fork_sha }}
+          key: upstream-conflict-v3-${{ steps.check.outputs.conflict_key }}
 
       - name: Skip duplicate scheduled failure notification
         if: steps.check.outputs.has_upstream == 'true' && github.event_name == 'schedule' && steps.conflict_cache.outputs.cache-hit == 'true'
         run: |
-          echo "Conflict between fork ${{ steps.check.outputs.fork_sha }} and upstream v${{ steps.check.outputs.conflict_key }} was already reported in a previous scheduled run. Skipping duplicate failure alert."
+          echo "Conflict or test failure for upstream v${{ steps.check.outputs.conflict_key }} was already reported in a previous scheduled run. Skipping duplicate failure alert."
           if [ -n "$GITHUB_STEP_SUMMARY" ]; then
             {
               echo "## ⏭️ 已跳过重复冲突告警（上游 v${{ steps.check.outputs.conflict_key }}）"
               echo ""
-              echo "当前 Fork (\`${{ steps.check.outputs.fork_sha }}\`) 与上游 **v${{ steps.check.outputs.conflict_key }}** (\`${{ steps.check.outputs.upstream_sha }}\`) 之间存在此前已上报的合并冲突。按「每个上游版本最多警告一次」策略跳过本次告警，待手工合并、上游发布新版本或手动点击 **Run workflow** 后自动恢复。"
+              echo "上游 **v${{ steps.check.outputs.conflict_key }}** (\`${{ steps.check.outputs.upstream_sha }}\`) 的同步异常此前已上报过。按「每个上游版本最多警告一次」策略跳过本次告警（不受 Fork 自身提交影响），待手工合并、上游发布新版本或手动点击 **Run workflow** 后自动恢复。"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -116,12 +116,12 @@ jobs:
                 MERGE_OK="true"
               fi
             else
-              if git merge --squash refs/remotes/upstream/main; then
+              if git merge --squash -X diff-algorithm=histogram refs/remotes/upstream/main; then
                 MERGE_OK="true"
               fi
             fi
           else
-            if git merge --no-edit --no-commit refs/remotes/upstream/main; then
+            if git merge --no-edit --no-commit -X diff-algorithm=histogram refs/remotes/upstream/main; then
               MERGE_OK="true"
             fi
           fi
@@ -141,7 +141,7 @@ jobs:
               git add -- .github/workflows/ || true
             fi
 
-            # 1. 自动消解版本号、价格表与前端构建产物的可预期冲突（后续步骤会统一重写版本号、重锚定更新源并重新 build）
+            # 1. 自动消解版本号、价格表、仓库配置与前端构建产物的可预期冲突（后续步骤会统一重写版本号、重锚定更新源并重新 build）
             AUTO_THEIRS_FILES=(
               "plugin.json"
               "pricing-catalog.json"
@@ -149,11 +149,23 @@ jobs:
               "sidecars/panel/index.html"
               "sidecars/panel/app.js"
               "sidecars/panel/styles.css"
+              "sidecars/panel/backend/config.mjs"
               "sidecars/panel/test/cloud-sync-and-update.test.mjs"
             )
             for f in "${AUTO_THEIRS_FILES[@]}"; do
               if git ls-files -u -- "$f" | grep -q .; then
                 git checkout refs/remotes/upstream/main -- "$f"
+                git add -- "$f"
+              fi
+            done
+
+            # 1.5 保留 Fork 专属说明文档，避免上游 README 改动触发无意义冲突
+            AUTO_OURS_FILES=(
+              "README.zh-CN.md"
+            )
+            for f in "${AUTO_OURS_FILES[@]}"; do
+              if git ls-files -u -- "$f" | grep -q .; then
+                git checkout HEAD -- "$f"
                 git add -- "$f"
               fi
             done
@@ -327,7 +339,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: /tmp/upstream-conflict-seen.txt
-          key: upstream-conflict-v2-${{ steps.check.outputs.conflict_key }}-${{ steps.check.outputs.fork_sha }}
+          key: upstream-conflict-v3-${{ steps.check.outputs.conflict_key }}
 
       - name: Report merge conflict (Summary + optional Issue)
         if: steps.check.outputs.has_upstream == 'true' && steps.merge.outputs.merged == 'false'
@@ -454,6 +466,17 @@ jobs:
           npm run build
           npm test
           npm run pack:release
+
+      - name: Prepare build/test failure dedup marker
+        if: failure() && steps.bump.outputs.next_ver != ''
+        run: printf '%s\n' "${{ steps.check.outputs.upstream_sha }}" > /tmp/upstream-conflict-seen.txt
+
+      - name: Remember build/test failure for per-version schedule dedup
+        if: failure() && steps.bump.outputs.next_ver != ''
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/upstream-conflict-seen.txt
+          key: upstream-conflict-v3-${{ steps.check.outputs.conflict_key }}
 
       - name: Report build/test failure (Summary + optional Issue)
         if: failure() && steps.bump.outputs.next_ver != ''

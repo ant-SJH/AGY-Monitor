@@ -1726,3 +1726,59 @@ test('ConsumptionView and TrendAreaChart patch text DOM nodes in-place without o
     globalThis.window = prevWin;
   }
 });
+
+test('CLI statusline does not carry stale snapshot step cost or anomaly onto newer local steps and keys memo by pricing catalog signature', async () => {
+  const { buildMergedCliCapsuleContext } = await import('../cli-statusline.mjs');
+
+  const nowMs = Date.parse('2026-12-26T09:00:00Z');
+  const cid = '11111111-2222-3333-4444-555555555555';
+  const merged = buildMergedCliCapsuleContext({
+    stdinData: { cascade_id: cid, agent_state: 'idle' },
+    localMetrics: {
+      found: true,
+      cascadeId: cid,
+      dbMtimeMs: nowMs,
+      stepCount: 5,
+      tps: null,
+      avgTps: 120,
+      ttft: null,
+      stepCost: null,
+      sessionCost: 2.5,
+      cacheHitPct: null,
+      latestPromptTokens: null,
+      sessionTokens: 50000,
+      latestAnomaly: null,
+      sessionAnomalyCount: 1,
+    },
+    snapshot: {
+      updatedAtMs: nowMs - 3000,
+      runningCount: 0,
+      runningSubCount: 0,
+      activeConversation: {
+        cascadeId: cid,
+        stepCount: 4,
+        latestTokPerSec: 180,
+        latestTtftSec: 2.1,
+        latestStepCostUsd: 1.2,
+        sessionCostUsd: 2.5,
+        latestCacheHitPct: 88.5,
+        latestPromptTokens: 40000,
+        totalTokens: 45000,
+        latestAnomaly: { kind: 'stall', severity: 'warn', delaySec: 9.2 },
+        sessionAnomalyCount: 1,
+      },
+    },
+    nowMs,
+  });
+
+  assert.equal(merged.stepCount, 5);
+  assert.equal(merged.tps, null, 'stale snapshot TPS is not applied to newer local step');
+  assert.equal(merged.ttft, null, 'stale snapshot TTFT is not applied to newer local step');
+  assert.equal(merged.stepCost, null, 'stale snapshot stepCost is not applied to newer unpriced local step');
+  assert.equal(merged.latestAnomaly, null, 'stale snapshot anomaly is not applied to newer clean local step');
+
+  // Static check: CLI trajectory memo key includes pricing catalog signature so catalog updates invalidate cached costs
+  const cliSrc = fs.readFileSync(new URL('../cli-statusline.mjs', import.meta.url), 'utf8');
+  assert.match(cliSrc, /function computeCliPricingCatalogSig\(/);
+  assert.match(cliSrc, /v3::\$\{targetCid\}::\$\{combinedSig\}::\$\{pricingCatalogSig\}/);
+});

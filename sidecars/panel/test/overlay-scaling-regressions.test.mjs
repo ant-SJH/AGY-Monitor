@@ -1002,3 +1002,432 @@ test('overlay.css uses scalable --fs-* font tokens with zero hardcoded pixel fon
   assert.match(builtStyles, /\.wm-capsule-btn\s*\{[^}]*font-size:\s*var\(--fs-md\);/);
   assert.match(builtStyles, /\.wm-update-btn\s*\{[^}]*font-size:\s*var\(--fs-xs\);/);
 });
+
+test('CustomSelect portals into .wm-select-portal-layer with CSS zoom compensation, upward flip, dual chevron, and clean scroll-out teardown', async (t) => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  const { document, makeElement } = createMockDom();
+  const mockWin = {
+    innerWidth: 1280,
+    innerHeight: 720,
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle() {
+      return {};
+    },
+  };
+  globalThis.document = document;
+  globalThis.window = mockWin;
+  globalThis.getComputedStyle = mockWin.getComputedStyle;
+
+  let sel = null;
+  let sel2 = null;
+  t.after(() => {
+    sel?.destroy?.();
+    sel2?.destroy?.();
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevGetComputedStyle;
+  });
+
+  const { CustomSelect } = await import('../src/components/ui/CustomSelect.js');
+
+  const host = makeElement('div');
+  host.currentCSSZoom = 1.25;
+  const shadow = host.attachShadow({ mode: 'open' });
+  const popover = makeElement('div', { left: 700, top: 120, right: 1240, bottom: 680, width: 540, height: 560 });
+  popover.className = 'wm-popover-panel';
+  const scrollHost = makeElement('div', { left: 712, top: 180, right: 1228, bottom: 660, width: 516, height: 480 });
+  scrollHost.className = 'custom-scroll-content';
+  const portalLayer = makeElement('div');
+  portalLayer.className = 'wm-select-portal-layer';
+  shadow.appendChild(popover);
+  popover.appendChild(scrollHost);
+  shadow.appendChild(portalLayer);
+  document.body.appendChild(host);
+
+  let picked1 = 'composer';
+  sel = CustomSelect({
+    modelValue: 'composer',
+    chevronStyle: 'dual',
+    className: 'settings-test-select',
+    options: [
+      { value: 'composer', label: '输入框胶囊' },
+      { value: 'dual', label: '顶部栏胶囊' },
+      { value: 'floating', label: '页内悬浮窗' },
+    ],
+    onUpdateModelValue: (val) => {
+      picked1 = val;
+    },
+  });
+  scrollHost.appendChild(sel.el);
+
+  // Dual chevron renders two path segments (up + down)
+  const chevSvg = sel.refs.triggerBtn.querySelectorAll('svg').at(-1);
+  assert.equal(chevSvg.children.length, 2, 'Dual chevron renders paired up/down chevron paths');
+
+  // Position trigger near bottom of 720px viewport so menu flips upward (.is-above)
+  let trigRect = { left: 750, top: 625, right: 1000, bottom: 660, width: 250, height: 35 };
+  sel.el.getBoundingClientRect = () => trigRect;
+  sel.refs.triggerBtn.getBoundingClientRect = () => trigRect;
+  sel.refs.menuEl.offsetWidth = 250;
+  sel.refs.menuEl.offsetHeight = 160;
+  sel.refs.menuEl.scrollHeight = 160;
+  sel.refs.menuEl.getBoundingClientRect = () => ({ left: 750, top: 664, right: 1000, bottom: 824, width: 250, height: 160 });
+
+  // Also wire getRootNode() on nodes in mock-dom so zoom lookup resolves shadow.host
+  sel.el.getRootNode = () => shadow;
+
+  sel.refs.triggerBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+  assert.equal(sel.el.classList.contains('is-open'), true);
+  assert.equal(chevSvg.children.length, 2, 'Dual chevron stays dual while open');
+
+  const slotEl = portalLayer.querySelector('.wm-select-portal-slot');
+  assert.ok(slotEl, 'CustomSelect creates .wm-select-portal-slot inside .wm-select-portal-layer');
+  assert.equal(slotEl.classList.contains('settings-test-select'), true, 'Portal slot mirrors CustomSelect className');
+  assert.equal(slotEl.contains(sel.refs.menuEl), true, 'Menu element is mounted inside portal slot');
+  assert.equal(sel.refs.menuEl.classList.contains('is-portal'), true);
+  assert.equal(sel.refs.menuEl.classList.contains('is-above'), true, 'Portaled menu flips upward near viewport bottom');
+
+  // Native Enter on a Tab-focused option button is NOT hijacked by focusedIndex (option 0)
+  const thirdOpt = sel.refs.optionsListEl.children[2];
+  let optEnterPrevented = false;
+  sel.refs.menuEl.dispatchEvent({
+    type: 'keydown',
+    key: 'Enter',
+    target: thirdOpt,
+    preventDefault() {
+      optEnterPrevented = true;
+    },
+  });
+  assert.equal(optEnterPrevented, false, 'Enter on focused option button preserves native button activation');
+  assert.equal(picked1, 'composer', 'Focused option Enter does not select stale focusedIndex option');
+  assert.equal(sel.el.classList.contains('is-open'), true);
+
+  // Portaled Tab / Shift+Tab focus handoff preserves logical trigger <-> menu order
+  const firstOpt = sel.refs.optionsListEl.children[0];
+  let firstOptFocused = false;
+  let triggerRefocused = false;
+  firstOpt.focus = () => {
+    firstOptFocused = true;
+  };
+  sel.refs.triggerBtn.focus = () => {
+    triggerRefocused = true;
+  };
+  let tabToMenuPrevented = false;
+  sel.refs.triggerBtn.dispatchEvent({
+    type: 'keydown',
+    key: 'Tab',
+    shiftKey: false,
+    target: sel.refs.triggerBtn,
+    preventDefault() {
+      tabToMenuPrevented = true;
+    },
+  });
+  assert.equal(tabToMenuPrevented, true, 'Tab from open trigger enters portaled menu');
+  assert.equal(firstOptFocused, true, 'First enabled menu option receives focus');
+
+  let shiftTabPrevented = false;
+  sel.refs.menuEl.dispatchEvent({
+    type: 'keydown',
+    key: 'Tab',
+    shiftKey: true,
+    target: firstOpt,
+    preventDefault() {
+      shiftTabPrevented = true;
+    },
+  });
+  assert.equal(shiftTabPrevented, true, 'Shift+Tab from first portaled option returns to trigger');
+  assert.equal(triggerRefocused, true);
+
+  // Tab from last portaled option closes menu and returns focus to trigger so browser advances naturally
+  triggerRefocused = false;
+  let lastTabPrevented = false;
+  sel.refs.menuEl.dispatchEvent({
+    type: 'keydown',
+    key: 'Tab',
+    shiftKey: false,
+    target: thirdOpt,
+    preventDefault() {
+      lastTabPrevented = true;
+    },
+  });
+  assert.equal(lastTabPrevented, false, 'Tab past last portaled option lets browser advance naturally');
+  assert.equal(triggerRefocused, true);
+  assert.equal(sel.el.classList.contains('is-open'), false);
+  // Re-open for subsequent zoom and concurrent-select checks
+  sel.refs.triggerBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+  assert.equal(sel.el.classList.contains('is-open'), true);
+
+  // Verify zoom-compensated slot coordinates when portalHost has currentCSSZoom = 1.25
+  slotEl.getRootNode = () => shadow;
+  scrollHost.dispatchEvent({ type: 'scroll', target: scrollHost });
+  assert.equal(slotEl.style.left, `${750 / 1.25}px`, 'Portal slot left divides by CSS zoom');
+  assert.equal(slotEl.style.top, `${625 / 1.25}px`, 'Portal slot top divides by CSS zoom');
+  assert.equal(slotEl.style.width, `${250 / 1.25}px`, 'Portal slot width divides by CSS zoom');
+
+  // Opening a second searchable select (e.g., via '/' shortcut) closes the first select so only 1 portal slot exists
+  sel2 = CustomSelect({
+    modelValue: 'a',
+    searchable: true,
+    searchThreshold: 2,
+    options: [
+      { value: 'a', label: 'Alpha' },
+      { value: 'b', label: 'Beta' },
+      { value: 'c', label: 'Gamma' },
+    ],
+  });
+  sel2.el.getRootNode = () => shadow;
+  scrollHost.appendChild(sel2.el);
+  sel2.openAndFocusSearch();
+  assert.equal(sel.el.classList.contains('is-open'), false, 'Opening second select closes first select');
+  assert.equal(sel2.el.classList.contains('is-open'), true);
+  assert.equal(portalLayer.children.length, 1, 'Only one portaled menu slot exists at a time');
+
+  // Simulated bubbling keydown from searchInput -> menuEl must handle ArrowDown and Escape exactly once
+  const downEv = { type: 'keydown', key: 'ArrowDown', target: sel2.refs.searchInput, preventDefault() {} };
+  sel2.refs.searchInput.dispatchEvent(downEv);
+  sel2.refs.menuEl.dispatchEvent(downEv);
+  assert.equal(sel2.refs.optionsListEl.children[1].classList.contains('is-focused'), true, 'Single ArrowDown moves focus from 0 to 1, not 2');
+  assert.equal(sel2.refs.optionsListEl.children[2].classList.contains('is-focused'), false);
+
+  sel2.refs.searchInput.value = 'be';
+  sel2.refs.searchInput.dispatchEvent({ type: 'input', target: sel2.refs.searchInput });
+  const escEv = { type: 'keydown', key: 'Escape', target: sel2.refs.searchInput, preventDefault() {} };
+  sel2.refs.searchInput.dispatchEvent(escEv);
+  sel2.refs.menuEl.dispatchEvent(escEv);
+  assert.equal(sel2.el.classList.contains('is-open'), true, 'First Escape with search query clears query without closing on bubble');
+  assert.equal(sel2.refs.searchInput.value, '');
+  sel2.close();
+
+  // Re-open sel and verify scrolling trigger completely outside scrollHost closes and un-portals cleanly
+  sel.refs.triggerBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+  assert.equal(sel.el.classList.contains('is-open'), true);
+  trigRect = { left: 750, top: 80, right: 1000, bottom: 115, width: 250, height: 35 };
+  scrollHost.dispatchEvent({ type: 'scroll', target: scrollHost });
+  assert.equal(sel.el.classList.contains('is-open'), false, 'Out-of-bounds trigger closes portaled select');
+  assert.equal(portalLayer.children.length, 0, 'Portal layer has zero leftover slot nodes after close');
+  assert.equal(sel.el.contains(sel.refs.menuEl), true, 'Menu returns inside CustomSelect rootEl on close');
+});
+
+test('Anchored popups strip transient trigger scale, preserve width when clamped, and keep zero-scale fade + subpixel glider geometry', async (t) => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  const { document, makeElement } = createMockDom();
+  let triggerTransform = 'matrix(0.988, 0, 0, 0.988, 0, 0)';
+  let triggerNodeRef = null;
+  const mockWin = {
+    innerWidth: 500,
+    innerHeight: 720,
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle(el) {
+      if (el === triggerNodeRef) return { transform: triggerTransform };
+      return {};
+    },
+  };
+  globalThis.document = document;
+  globalThis.window = mockWin;
+  globalThis.getComputedStyle = mockWin.getComputedStyle;
+
+  let sel = null;
+  let seg = null;
+  t.after(() => {
+    sel?.destroy?.();
+    seg?.destroy?.();
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevGetComputedStyle;
+  });
+
+  const { CustomSelect } = await import('../src/components/ui/CustomSelect.js');
+  const { SegmentedControl } = await import('../src/components/ui/SegmentedControl.js');
+
+  const host = makeElement('div');
+  const shadow = host.attachShadow({ mode: 'open' });
+  const popover = makeElement('div', { left: 10, top: 40, right: 490, bottom: 680, width: 480, height: 640 });
+  popover.className = 'wm-popover-panel';
+  const portalLayer = makeElement('div');
+  portalLayer.className = 'wm-select-portal-layer';
+  shadow.appendChild(popover);
+  shadow.appendChild(portalLayer);
+  document.body.appendChild(host);
+
+  sel = CustomSelect({
+    modelValue: 'a',
+    options: [
+      { value: 'a', label: 'Alpha' },
+      { value: 'b', label: 'Beta' },
+    ],
+  });
+  popover.appendChild(sel.el);
+  sel.el.getRootNode = () => shadow;
+  triggerNodeRef = sel.refs.triggerBtn;
+
+  // 1. Trigger pressed with scale(0.988) around center x=250 (resting box 50..450, width=400; pressed box 52.4..447.6, width=395.2)
+  sel.el.getBoundingClientRect = () => ({ left: 50, top: 200, right: 450, bottom: 230, width: 400, height: 30 });
+  sel.refs.triggerBtn.getBoundingClientRect = () => ({
+    left: 52.4,
+    top: 200.18,
+    right: 447.6,
+    bottom: 229.82,
+    width: 395.2,
+    height: 29.64,
+  });
+  sel.refs.menuEl.offsetWidth = 400;
+  sel.refs.menuEl.offsetHeight = 120;
+  sel.refs.menuEl.scrollHeight = 120;
+  // Simulate boundary overflow right (raw right=510 > 492) so clamping branch runs
+  sel.refs.menuEl.getBoundingClientRect = () => ({ left: 110, top: 234, right: 510, bottom: 354, width: 400, height: 120 });
+
+  sel.refs.triggerBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+  const slotEl = portalLayer.querySelector('.wm-select-portal-slot');
+  assert.equal(slotEl.style.left, '50px', 'Portal slot recovers resting left despite active trigger scale(0.988)');
+  assert.equal(slotEl.style.width, '400px', 'Portal slot recovers resting width despite active trigger scale(0.988)');
+  assert.equal(sel.refs.menuEl.style.width, '400px', 'Clamped menu preserves computed width when right:auto is set');
+
+  // Releasing press transform produces zero horizontal shift on reposition
+  triggerTransform = 'none';
+  sel.refs.triggerBtn.getBoundingClientRect = () => ({ left: 50, top: 200, right: 450, bottom: 230, width: 400, height: 30 });
+  popover.dispatchEvent({ type: 'scroll', target: popover });
+  assert.equal(slotEl.style.left, '50px', 'Zero leftward jump after trigger press transform settles');
+  assert.equal(slotEl.style.width, '400px', 'Zero width jump after trigger press transform settles');
+
+  // Partially right-clipped trigger (right=503 in 500px viewport) still clamps menu inside safeRight=492
+  sel.refs.triggerBtn.getBoundingClientRect = () => ({ left: 303, top: 200, right: 503, bottom: 230, width: 200, height: 30 });
+  slotEl.getBoundingClientRect = () => ({ left: 303, top: 200, right: 503, bottom: 230, width: 200, height: 30 });
+  sel.refs.menuEl.offsetWidth = 200;
+  sel.refs.menuEl.getBoundingClientRect = () => ({ left: 303, top: 234, right: 503, bottom: 354, width: 200, height: 120 });
+  popover.dispatchEvent({ type: 'scroll', target: popover });
+  assert.equal(sel.refs.menuEl.style.left, '-11px', 'Right-clipped trigger clamps menu right edge cleanly to safeRight (303-11+200=492)');
+
+  // 2. SegmentedControl uses exact CSS zoom (avoiding integer offsetWidth drift) and includes scrollLeft
+  seg = SegmentedControl({
+    modelValue: 'b',
+    options: [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B' },
+    ],
+  });
+  document.body.appendChild(seg.el);
+  seg.el.currentCSSZoom = 1.25;
+  seg.el.offsetWidth = 140;
+  seg.el.offsetHeight = 28;
+  seg.el.clientLeft = 0;
+  seg.el.clientTop = 0;
+  seg.el.scrollLeft = 10;
+  // Simulate fractional real CSS width 140.4 * 1.25 = 175.5 while offsetWidth rounds to 140
+  seg.el.getBoundingClientRect = () => ({ left: 20, top: 100, right: 195.5, bottom: 135, width: 175.5, height: 35 });
+  const activeSegBtn = seg.el.querySelector('.seg-btn.is-active');
+  activeSegBtn.offsetWidth = 62;
+  activeSegBtn.offsetHeight = 22;
+  activeSegBtn.offsetLeft = 65;
+  activeSegBtn.offsetTop = 3;
+  activeSegBtn.getBoundingClientRect = () => ({ left: 82.5, top: 103.75, right: 160, bottom: 131.25, width: 77.5, height: 27.5 });
+  seg.setProps({ modelValue: 'b' });
+  const glider = seg.el.querySelector('.seg-glider');
+  assert.equal(glider.style.getPropertyValue('--glider-x'), '60px', 'Glider divides by exact CSS zoom and adds scrollLeft ((82.5-20)/1.25 + 10 = 60)');
+  assert.equal(glider.style.getPropertyValue('--glider-w'), '62px', 'Glider width uses exact CSS zoom (77.5/1.25 = 62)');
+
+  // 3. Static CSS verification: zero outer popup/view scale or translate animations & zero overshoot bounce on gliders
+  const builtStyles = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const lgPopMatch = builtStyles.match(/@keyframes anim-lg-spring-pop\s*\{([\s\S]*?)\n\}/);
+  assert.ok(lgPopMatch, 'anim-lg-spring-pop exists in styles.css');
+  assert.doesNotMatch(lgPopMatch[1], /scale\(|translate/, 'Liquid Glass popup fade uses zero scale/translate');
+  const modernPopMatch = builtStyles.match(/@keyframes anim-modern-pop-in\s*\{([\s\S]*?)\n\}/);
+  assert.ok(modernPopMatch, 'anim-modern-pop-in exists in styles.css');
+  assert.doesNotMatch(modernPopMatch[1], /scale\(|translate/, 'Modern UI popup fade uses zero scale/translate');
+  const wmPopMatch = builtStyles.match(/@keyframes wm-popover-in\s*\{([\s\S]*?)\n\}/);
+  assert.ok(wmPopMatch, 'wm-popover-in exists in styles.css');
+  assert.doesNotMatch(wmPopMatch[1], /scale\(|translate/, 'Overlay popover fade uses zero scale/translate');
+  const viewFadeMatch = builtStyles.match(/@keyframes anim-view-fade\s*\{([\s\S]*?)\n\}/);
+  assert.ok(viewFadeMatch, 'anim-view-fade exists in styles.css');
+  assert.doesNotMatch(viewFadeMatch[1], /translate/, 'View pane fade uses zero translate');
+  const modernViewMatch = builtStyles.match(/@keyframes anim-modern-view-in\s*\{([\s\S]*?)\n\}/);
+  assert.ok(modernViewMatch, 'anim-modern-view-in exists in styles.css');
+  assert.doesNotMatch(modernViewMatch[1], /translate/, 'Modern view pane fade uses zero translate');
+  assert.match(builtStyles, /\[data-ui-theme="liquid-glass"\] \.pill-glider\s*\{[^}]*transition:\s*transform 280ms var\(--lg-spring\);/);
+  assert.doesNotMatch(
+    builtStyles,
+    /\[data-ui-theme="liquid-glass"\] \.form-row > \.custom-select > \.select-trigger:active\s*\{[^}]*scale\(/
+  );
+});
+
+test('CustomSelect preserves highlighted option by value across option reorders and restores trigger focus on portaled single-select choice', async (t) => {
+  const { document, window } = createMockDom();
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  let sel = null;
+  t.after(() => {
+    try {
+      sel?.destroy?.();
+    } catch {
+      // ignore teardown errors
+    }
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  });
+  globalThis.document = document;
+  globalThis.window = window;
+
+  const { CustomSelect } = await import('../src/components/ui/CustomSelect.js');
+  const hostRoot = document.createElement('div');
+  const portalLayer = document.createElement('div');
+  portalLayer.className = 'wm-select-portal-layer';
+  const panel = document.createElement('div');
+  panel.className = 'wm-popover-panel';
+  hostRoot.appendChild(panel);
+  hostRoot.appendChild(portalLayer);
+  document.body.appendChild(hostRoot);
+
+  let selectedVal = 'a';
+  let triggerFocusCalls = 0;
+  sel = CustomSelect({
+    modelValue: 'a',
+    options: [
+      { value: 'a', label: 'Session A' },
+      { value: 'b', label: 'Session B' },
+    ],
+    onUpdateModelValue: (v) => {
+      selectedVal = v;
+    },
+  });
+  panel.appendChild(sel.el);
+  const triggerBtn = sel.el.querySelector('.select-trigger');
+  const origFocus = triggerBtn.focus?.bind(triggerBtn);
+  triggerBtn.focus = () => {
+    triggerFocusCalls += 1;
+    origFocus?.();
+  };
+
+  // Open select, ArrowDown to highlight Session B
+  triggerBtn.dispatchEvent({ type: 'click', target: triggerBtn, stopPropagation() {} });
+  triggerBtn.dispatchEvent({
+    type: 'keydown',
+    key: 'ArrowDown',
+    target: triggerBtn,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+
+  // Background telemetry refresh reorders [A, B] -> [B, A]; highlight must stay on Session B
+  sel.setProps({
+    options: [
+      { value: 'b', label: 'Session B' },
+      { value: 'a', label: 'Session A' },
+    ],
+  });
+
+  triggerBtn.dispatchEvent({
+    type: 'keydown',
+    key: 'Enter',
+    target: triggerBtn,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+
+  assert.equal(selectedVal, 'b', 'Enter after option reorder selects the originally highlighted value (B)');
+  assert.ok(triggerFocusCalls >= 1, 'Portaled single-select choice restores focus to triggerBtn');
+});

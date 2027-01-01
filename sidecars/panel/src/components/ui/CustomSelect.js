@@ -76,11 +76,25 @@ export function filterSelectOptionsByQuery(options = [], rawQuery = '') {
   return out;
 }
 
+const handledKeydownEvents = new WeakSet();
+const activeOpenSelectInstances = new Set();
+
+function resolveSelectRootNode(node) {
+  let root = typeof node?.getRootNode === 'function' ? node.getRootNode() : null;
+  if (!root || root === node) {
+    let cur = node;
+    while (cur?.parentNode) cur = cur.parentNode;
+    root = cur;
+  }
+  return root || null;
+}
+
 export const CustomSelect = defineComponent({
   name: 'CustomSelect',
   setup({ getProps, setProps, emit, onCleanup }) {
     let isOpen = false;
     let focusedIndex = -1;
+    let focusedValue = null;
     let lastOpenMenuLayoutSig = '';
     let searchQuery = '';
 
@@ -88,7 +102,13 @@ export const CustomSelect = defineComponent({
     const leadIcon = createSvgIcon(initialIcon || 'bolt', { size: 13 });
     patchAttr(leadIcon, 'hidden', !initialIcon);
     const triggerLabel = h('span', { className: 'select-label' });
-    const chevronIcon = createSvgIcon('chevron-down', { size: 13 });
+    const getChevronIconName = (open) =>
+      getProps().chevronStyle === 'dual'
+        ? 'chevrons-up-down'
+        : open
+          ? 'chevron-up'
+          : 'chevron-down';
+    const chevronIcon = createSvgIcon(getChevronIconName(false), { size: 13 });
 
     const triggerBtn = h(
       'button',
@@ -120,6 +140,7 @@ export const CustomSelect = defineComponent({
       onInput: (val) => {
         searchQuery = val;
         focusedIndex = 0;
+        focusedValue = null;
         renderMenuOptions();
       },
       onClear: () => {
@@ -144,6 +165,7 @@ export const CustomSelect = defineComponent({
         className: 'select-menu',
         role: 'listbox',
         hidden: true,
+        onKeydown: handleKeydown,
       },
       [searchWrap, optionsListEl, emptyHintEl]
     );
@@ -156,6 +178,101 @@ export const CustomSelect = defineComponent({
       .filter(Boolean)
       .join(' ');
     const rootEl = h('div', { className: initialClass }, [triggerBtn, menuEl]);
+
+    let activePortalLayer = null;
+    let portalSlotEl = null;
+    const portalEntry = {
+      close: () => {
+        if (isOpen) toggleOpen(false);
+      },
+      reposition: () => {
+        if (isOpen) positionMenu({ closeIfOutOfBounds: true });
+      },
+    };
+
+    function isHiddenInSubtree(node) {
+      let cur = node;
+      while (cur) {
+        if (cur.nodeType === 1 && cur.hasAttribute?.('hidden')) {
+          return true;
+        }
+        cur = cur.parentNode || null;
+      }
+      return false;
+    }
+
+    const selectInstanceEntry = {
+      rootEl,
+      close: () => {
+        if (isOpen) toggleOpen(false);
+      },
+    };
+
+    function findPortalLayer() {
+      const root = resolveSelectRootNode(rootEl);
+      if (!root || typeof root.querySelector !== 'function') return null;
+      const layer = root.querySelector('.wm-select-portal-layer');
+      return layer && layer !== rootEl ? layer : null;
+    }
+
+    function syncPortalSlotClasses() {
+      if (!portalSlotEl) return;
+      const { multiple, className } = getProps();
+      portalSlotEl.className = [
+        'wm-select-portal-slot',
+        multiple ? 'is-multi' : '',
+        className || '',
+        isOpen ? 'is-open' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+
+    function mountMenuToPortal() {
+      const layer = findPortalLayer();
+      if (!layer) return false;
+      if (!portalSlotEl) {
+        portalSlotEl = h('div', { className: 'wm-select-portal-slot' });
+      }
+      syncPortalSlotClasses();
+      if (menuEl.parentNode !== portalSlotEl) {
+        portalSlotEl.appendChild(menuEl);
+      }
+      if (portalSlotEl.parentNode !== layer) {
+        layer.appendChild(portalSlotEl);
+      }
+      patchClasses(menuEl, { 'is-portal': true });
+      if (activePortalLayer && activePortalLayer !== layer) {
+        activePortalLayer.__unregisterPortaledSelect?.(portalEntry);
+      }
+      activePortalLayer = layer;
+      layer.__registerPortaledSelect?.(portalEntry);
+      return true;
+    }
+
+    function unmountMenuFromPortal() {
+      if (activePortalLayer) {
+        activePortalLayer.__unregisterPortaledSelect?.(portalEntry);
+        activePortalLayer = null;
+      }
+      if (portalSlotEl && portalSlotEl.parentNode) {
+        portalSlotEl.parentNode.removeChild(portalSlotEl);
+      }
+      patchClasses(menuEl, { 'is-portal': false, 'is-above': false });
+      if (menuEl.style) {
+        menuEl.style.left = '';
+        menuEl.style.right = '';
+        menuEl.style.top = '';
+        menuEl.style.bottom = '';
+        menuEl.style.width = '';
+        menuEl.style.minWidth = '';
+        menuEl.style.maxWidth = '';
+        menuEl.style.maxHeight = '';
+      }
+      if (menuEl.parentNode !== rootEl) {
+        rootEl.appendChild(menuEl);
+      }
+    }
 
     function isSearchActiveForOptions(options) {
       const { searchable = false, searchThreshold = 6 } = getProps();
@@ -173,6 +290,7 @@ export const CustomSelect = defineComponent({
       searchQuery = '';
       searchInput.value = '';
       focusedIndex = 0;
+      focusedValue = null;
       renderMenuOptions();
       if (refocus && typeof searchInput.focus === 'function') {
         searchInput.focus();
@@ -189,11 +307,16 @@ export const CustomSelect = defineComponent({
 
     function positionMenu({ closeIfOutOfBounds = false } = {}) {
       if (!isOpen) return;
+      if (closeIfOutOfBounds && isHiddenInSubtree(rootEl)) {
+        toggleOpen(false);
+        return;
+      }
       positionAnchoredPopup(rootEl, triggerBtn, menuEl, {
-        margin: 6,
+        margin: activePortalLayer ? 8 : 6,
         gap: 4,
         maxHeight: isSearchActiveForOptions(getProps().options || []) ? 268 : 220,
         minFlipSpace: 140,
+        portalSlotEl: activePortalLayer ? portalSlotEl : null,
         onOutOfBounds: closeIfOutOfBounds ? () => toggleOpen(false) : null,
       });
     }
@@ -226,6 +349,14 @@ export const CustomSelect = defineComponent({
     function toggleOpen(nextOpen, { focusSearch = false } = {}) {
       isOpen = Boolean(nextOpen);
       if (isOpen) {
+        const myRoot = resolveSelectRootNode(rootEl);
+        for (const other of [...activeOpenSelectInstances]) {
+          if (other === selectInstanceEntry) continue;
+          if (!myRoot || resolveSelectRootNode(other.rootEl) === myRoot) {
+            other.close();
+          }
+        }
+        activeOpenSelectInstances.add(selectInstanceEntry);
         searchQuery = '';
         searchInput.value = '';
         const opts = getProps().options || [];
@@ -234,17 +365,22 @@ export const CustomSelect = defineComponent({
           0,
           opts.findIndex((o) => selSet.has(o.value))
         );
+        focusedValue = opts[focusedIndex]?.value ?? null;
         renderMenuOptions();
+        mountMenuToPortal();
         lastOpenMenuLayoutSig = buildMenuLayoutSig(opts, triggerLabel.textContent || '');
       } else {
+        activeOpenSelectInstances.delete(selectInstanceEntry);
         searchQuery = '';
         searchInput.value = '';
+        focusedValue = null;
         lastOpenMenuLayoutSig = '';
+        unmountMenuFromPortal();
       }
       patchClasses(rootEl, { 'is-open': isOpen });
       patchAttr(triggerBtn, 'aria-expanded', isOpen ? 'true' : 'false');
       patchAttr(menuEl, 'hidden', !isOpen);
-      patchSvgIcon(chevronIcon, isOpen ? 'chevron-up' : 'chevron-down');
+      patchSvgIcon(chevronIcon, getChevronIconName(isOpen));
       setRepositionListeners(isOpen);
       if (isOpen) {
         positionMenu();
@@ -264,7 +400,15 @@ export const CustomSelect = defineComponent({
       const { multiple, options = [], allValue = '', collapseAll = false } = getProps();
       if (!multiple) {
         const prevVal = getProps().modelValue;
+        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+        const focusInsideMenu = Boolean(
+          activeEl && typeof menuEl.contains === 'function' && menuEl.contains(activeEl)
+        );
+        const wasPortaled = Boolean(portalSlotEl);
         toggleOpen(false);
+        if ((focusInsideMenu || wasPortaled) && typeof triggerBtn.focus === 'function') {
+          triggerBtn.focus();
+        }
         if (option.value !== prevVal) {
           setProps({ modelValue: option.value });
           emit('update:modelValue', option.value);
@@ -305,9 +449,77 @@ export const CustomSelect = defineComponent({
       }
     }
 
+    function getFocusableMenuItems() {
+      const items = [];
+      if (!searchWrap.hasAttribute('hidden')) {
+        items.push(searchInput);
+        if (!searchClearBtn.hasAttribute('hidden')) {
+          items.push(searchClearBtn);
+        }
+      }
+      const optionNodes = optionsListEl.children || [];
+      for (let i = 0; i < optionNodes.length; i++) {
+        const node = optionNodes[i];
+        if (!node || node.hasAttribute?.('hidden') || node.hasAttribute?.('disabled')) continue;
+        items.push(node);
+      }
+      return items;
+    }
+
+    function syncFocusedIndex(visibleOpts) {
+      if (isOpen && focusedValue != null) {
+        const matchedIdx = visibleOpts.findIndex((o) => o.value === focusedValue);
+        if (matchedIdx >= 0) {
+          focusedIndex = matchedIdx;
+        } else {
+          focusedIndex =
+            visibleOpts.length > 0
+              ? Math.min(Math.max(focusedIndex, 0), visibleOpts.length - 1)
+              : -1;
+          focusedValue = focusedIndex >= 0 ? visibleOpts[focusedIndex]?.value ?? null : null;
+        }
+      } else if (focusedIndex >= visibleOpts.length) {
+        focusedIndex = visibleOpts.length > 0 ? 0 : -1;
+        focusedValue = focusedIndex >= 0 ? visibleOpts[focusedIndex]?.value ?? null : null;
+      } else if (isOpen && focusedIndex >= 0 && focusedValue == null) {
+        focusedValue = visibleOpts[focusedIndex]?.value ?? null;
+      }
+      return focusedIndex;
+    }
+
     function handleKeydown(e) {
+      if (e && typeof e === 'object') {
+        if (handledKeydownEvents.has(e)) return;
+        handledKeydownEvents.add(e);
+      }
+      const fromTrigger = e?.target === triggerBtn || !e?.target;
       const fromSearchInput = e?.target === searchInput;
+      const optionNodes = optionsListEl.children || [];
+      const focusedOptionIdx =
+        e?.target && typeof Array.prototype.indexOf === 'function'
+          ? Array.prototype.indexOf.call(optionNodes, e.target)
+          : -1;
       const visibleOpts = getVisibleOptions();
+      syncFocusedIndex(visibleOpts);
+
+      if (e.key === 'Tab' && isOpen && activePortalLayer) {
+        const focusables = getFocusableMenuItems();
+        if (fromTrigger && !e.shiftKey && focusables.length > 0) {
+          e.preventDefault();
+          focusables[0].focus?.();
+          return;
+        }
+        if (focusables.length > 0 && e?.target === focusables[0] && e.shiftKey) {
+          e.preventDefault();
+          triggerBtn.focus?.();
+          return;
+        }
+        if (focusables.length > 0 && e?.target === focusables[focusables.length - 1] && !e.shiftKey) {
+          toggleOpen(false);
+          triggerBtn.focus?.();
+          return;
+        }
+      }
 
       if (e.key === 'ArrowDown') {
         if (!visibleOpts.length && isOpen) return;
@@ -315,9 +527,13 @@ export const CustomSelect = defineComponent({
         if (!isOpen) {
           toggleOpen(true);
         } else if (visibleOpts.length > 0) {
-          focusedIndex = (focusedIndex + 1) % visibleOpts.length;
+          const baseIdx = focusedOptionIdx >= 0 ? focusedOptionIdx : focusedIndex;
+          focusedIndex = (baseIdx + 1) % visibleOpts.length;
+          focusedValue = visibleOpts[focusedIndex]?.value ?? null;
           renderMenuOptions();
-          optionsListEl.children[focusedIndex]?.scrollIntoView?.({ block: 'nearest' });
+          const nextEl = optionsListEl.children[focusedIndex];
+          nextEl?.scrollIntoView?.({ block: 'nearest' });
+          if (focusedOptionIdx >= 0) nextEl?.focus?.();
         }
       } else if (e.key === 'ArrowUp') {
         if (!visibleOpts.length && isOpen) return;
@@ -325,11 +541,16 @@ export const CustomSelect = defineComponent({
         if (!isOpen) {
           toggleOpen(true);
         } else if (visibleOpts.length > 0) {
-          focusedIndex = (focusedIndex - 1 + visibleOpts.length) % visibleOpts.length;
+          const baseIdx = focusedOptionIdx >= 0 ? focusedOptionIdx : focusedIndex;
+          focusedIndex = (baseIdx - 1 + visibleOpts.length) % visibleOpts.length;
+          focusedValue = visibleOpts[focusedIndex]?.value ?? null;
           renderMenuOptions();
-          optionsListEl.children[focusedIndex]?.scrollIntoView?.({ block: 'nearest' });
+          const nextEl = optionsListEl.children[focusedIndex];
+          nextEl?.scrollIntoView?.({ block: 'nearest' });
+          if (focusedOptionIdx >= 0) nextEl?.focus?.();
         }
       } else if (
+        (fromTrigger || fromSearchInput) &&
         (e.key === 'Enter' || (!fromSearchInput && e.key === ' ' && isOpen && getProps().multiple)) &&
         isOpen
       ) {
@@ -342,8 +563,11 @@ export const CustomSelect = defineComponent({
         if (fromSearchInput && searchQuery) {
           clearSearchQuery(true);
         } else {
+          const fromInsideMenu = Boolean(
+            e?.target && typeof menuEl.contains === 'function' && menuEl.contains(e.target)
+          );
           toggleOpen(false);
-          if (fromSearchInput && typeof triggerBtn.focus === 'function') {
+          if ((fromSearchInput || fromInsideMenu) && typeof triggerBtn.focus === 'function') {
             triggerBtn.focus();
           }
         }
@@ -354,9 +578,7 @@ export const CustomSelect = defineComponent({
       const { options = [], multiple = false, searchPlaceholder } = getProps();
       const showSearch = isSearchActiveForOptions(options);
       const visibleOpts = getVisibleOptions();
-      if (focusedIndex >= visibleOpts.length) {
-        focusedIndex = visibleOpts.length > 0 ? 0 : -1;
-      }
+      syncFocusedIndex(visibleOpts);
       patchAttr(searchWrap, 'hidden', !showSearch);
       patchClasses(menuEl, { 'has-search': showSearch });
       if (showSearch) {
@@ -444,6 +666,8 @@ export const CustomSelect = defineComponent({
         multiUnit = isEnglishLocale() ? 'items' : '项',
       } = getProps();
       patchClasses(rootEl, { 'is-multi': Boolean(multiple) });
+      syncPortalSlotClasses();
+      patchSvgIcon(chevronIcon, getChevronIconName(isOpen));
       patchAttr(leadIcon, 'hidden', !icon);
       if (icon) {
         patchSvgIcon(leadIcon, icon);
@@ -493,7 +717,7 @@ export const CustomSelect = defineComponent({
     }
 
     const handleDocClick = (e) => {
-      if (isOpen && !isEventInside(e, rootEl)) {
+      if (isOpen && !isEventInside(e, rootEl) && !isEventInside(e, menuEl)) {
         toggleOpen(false);
       }
     };
@@ -501,11 +725,17 @@ export const CustomSelect = defineComponent({
     if (typeof document !== 'undefined' && document.addEventListener) {
       document.addEventListener('click', handleDocClick, true);
       onCleanup(() => {
+        activeOpenSelectInstances.delete(selectInstanceEntry);
+        unmountMenuFromPortal();
         setRepositionListeners(false);
         document.removeEventListener('click', handleDocClick, true);
       });
     } else {
-      onCleanup(() => setRepositionListeners(false));
+      onCleanup(() => {
+        activeOpenSelectInstances.delete(selectInstanceEntry);
+        unmountMenuFromPortal();
+        setRepositionListeners(false);
+      });
     }
 
     syncTriggerAndMenu();

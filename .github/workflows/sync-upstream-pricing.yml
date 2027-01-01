@@ -59,9 +59,16 @@ jobs:
             normalizedPricing[sibling] = structuredClone(v);
           }
 
+          const LOCAL_PLACEHOLDER_SUPPLEMENTS = {
+            MODEL_PLACEHOLDER_M530: { modelId: 'gemini-hydrogen-high', label: 'Gemini Hydrogen (High)' },
+            MODEL_PLACEHOLDER_M532: { modelId: 'gemini-neon-high', label: 'Gemini Neon (High)' },
+            MODEL_PLACEHOLDER_M557: { modelId: 'gemini-helium-medium', label: 'Gemini Helium (Medium)' },
+            MODEL_PLACEHOLDER_M559: { modelId: 'gemini-helium-xhigh', label: 'Gemini Helium (XHigh)' },
+            MODEL_PLACEHOLDER_M562: { modelId: 'gemini-helium-xhigh', label: 'Gemini Helium (XHigh)' },
+          };
           const rawPlaceholders =
             upstream.placeholders && typeof upstream.placeholders === 'object'
-              ? upstream.placeholders
+              ? { ...LOCAL_PLACEHOLDER_SUPPLEMENTS, ...upstream.placeholders }
               : local.placeholders;
           const normalizedPlaceholders =
             rawPlaceholders && typeof rawPlaceholders === 'object'

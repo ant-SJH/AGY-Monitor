@@ -24,9 +24,12 @@ import {
   normalizeClientFontScale,
   readElementAxisScale,
   readElementCssZoom,
+  readUntransformedAnchorRect,
   resolveSettingsModernUi,
   resolveSettingsUiTheme,
 } from '../../core/appearance.js';
+
+export { readUntransformedAnchorRect };
 import {
   h,
   isEventInside,
@@ -102,90 +105,6 @@ function scaleRectToLocal(rect, zoom) {
     bottom: Number(rect.bottom || 0) / zoom,
     width: Number(rect.width || 0) / zoom,
     height: Number(rect.height || 0) / zoom,
-  };
-}
-
-/**
- * Parses `el`'s own computed CSS `transform` (excluding ancestor transforms)
- * and returns `{ scaleX, scaleY }` when it is a pure axis-aligned scale
- * (such as `.wm-capsule-btn:active { transform: scale(0.965) }`), or `null`
- * when no non-identity own scale is active.
- */
-function readOwnTransformScale(el) {
-  if (!el) return null;
-  const view = el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
-  const getStyle =
-    typeof view?.getComputedStyle === 'function'
-      ? view.getComputedStyle.bind(view)
-      : typeof globalThis.getComputedStyle === 'function'
-        ? globalThis.getComputedStyle.bind(globalThis)
-        : null;
-  if (!getStyle) return null;
-  let transform = '';
-  try {
-    transform = String(getStyle(el)?.transform || '').trim();
-  } catch {
-    return null;
-  }
-  if (!transform || transform === 'none') return null;
-  const m2d = transform.match(/^matrix\(\s*([^)]+)\)$/);
-  if (m2d) {
-    const parts = m2d[1].split(',').map((s) => Number.parseFloat(s.trim()));
-    if (parts.length === 6 && parts.every(Number.isFinite)) {
-      const [a, b, c, d] = parts;
-      if (Math.abs(b) > 1e-4 || Math.abs(c) > 1e-4) return null;
-      const scaleX = Math.abs(a);
-      const scaleY = Math.abs(d);
-      if (scaleX > 0.1 && scaleY > 0.1 && (Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001)) {
-        return { scaleX, scaleY };
-      }
-    }
-    return null;
-  }
-  const m3d = transform.match(/^matrix3d\(\s*([^)]+)\)$/);
-  if (m3d) {
-    const parts = m3d[1].split(',').map((s) => Number.parseFloat(s.trim()));
-    if (parts.length === 16 && parts.every(Number.isFinite)) {
-      const [m11, m12, m13, , m21, m22, m23] = parts;
-      if (Math.abs(m12) > 1e-4 || Math.abs(m13) > 1e-4 || Math.abs(m21) > 1e-4 || Math.abs(m23) > 1e-4) {
-        return null;
-      }
-      const scaleX = Math.abs(m11);
-      const scaleY = Math.abs(m22);
-      if (scaleX > 0.1 && scaleY > 0.1 && (Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001)) {
-        return { scaleX, scaleY };
-      }
-    }
-  }
-  return null;
-}
-
-/**
- * Compensates ONLY for `el`'s own transient center-origin `transform: scale(...)`
- * press transitions (e.g. `.wm-capsule-btn:active { transform: scale(0.965) }`)
- * while preserving any ancestor `transform: scale(...)` or CSS `zoom`, so
- * anchored popovers align to the button's true resting edges on click.
- */
-export function readUntransformedAnchorRect(el, rawRect = null) {
-  const rect = rawRect || el?.getBoundingClientRect?.();
-  if (!rect) return null;
-  if (!(rect.width > 0 && rect.height > 0)) {
-    return rect;
-  }
-  const ownScale = readOwnTransformScale(el);
-  if (!ownScale) return rect;
-  const fullW = Number(rect.width) / ownScale.scaleX;
-  const fullH = Number(rect.height) / ownScale.scaleY;
-  if (!(fullW > 0 && fullH > 0)) return rect;
-  const cx = (Number(rect.left || 0) + Number(rect.right || 0)) / 2;
-  const cy = (Number(rect.top || 0) + Number(rect.bottom || 0)) / 2;
-  return {
-    left: cx - fullW / 2,
-    right: cx + fullW / 2,
-    top: cy - fullH / 2,
-    bottom: cy + fullH / 2,
-    width: fullW,
-    height: fullH,
   };
 }
 
@@ -801,6 +720,52 @@ export function mountWindowOverlay() {
     []
   );
 
+  // Dedicated top-level Shadow DOM portal layer for CustomSelect menus so Liquid Glass
+  // menus render as siblings of .wm-popover-panel with true backdrop refraction and zero clipping.
+  const selectPortalLayerEl = h('div', {
+    className: 'wm-select-portal-layer',
+    onKeydown: (e) => {
+      if (!popoverOpen || e?.defaultPrevented) return;
+      appInstance?.el?.__handleShortcutKeydown?.(e);
+    },
+  });
+  const openPortaledSelects = new Set();
+  selectPortalLayerEl.__registerPortaledSelect = (entry) => {
+    if (!entry) return;
+    for (const existing of [...openPortaledSelects]) {
+      if (existing === entry) continue;
+      openPortaledSelects.delete(existing);
+      try {
+        existing.close?.();
+      } catch {
+        // Ignore teardown errors when switching active menus
+      }
+    }
+    openPortaledSelects.add(entry);
+  };
+  selectPortalLayerEl.__unregisterPortaledSelect = (entry) => {
+    openPortaledSelects.delete(entry);
+  };
+  function closeAllPortaledSelects() {
+    for (const entry of [...openPortaledSelects]) {
+      try {
+        entry.close?.();
+      } catch {
+        // Ignore teardown errors
+      }
+    }
+    openPortaledSelects.clear();
+  }
+  function repositionAllPortaledSelects() {
+    for (const entry of [...openPortaledSelects]) {
+      try {
+        entry.reposition?.();
+      } catch {
+        // Ignore layout errors
+      }
+    }
+  }
+
   // Use the press-to-click interval for I/O. A cancelled press never opens
   // the panel and falls back to compact polling without another timer.
   function primePanelDetails(event) {
@@ -942,6 +907,7 @@ export function mountWindowOverlay() {
 
   function syncFloatingMode(active) {
     if (active === Boolean(floating)) return;
+    closeAllPortaledSelects();
     if (!active) {
       floating.controller.dispose();
       for (const node of floating.nodes) node.remove();
@@ -1057,6 +1023,11 @@ export function mountWindowOverlay() {
         if (popoverOpen) ensureAppMounted();
         patchAttr(popoverEl, 'hidden', collapsed);
         patchAttr(pill, 'hidden', !collapsed);
+        if (collapsed) {
+          closeAllPortaledSelects();
+        } else {
+          repositionAllPortaledSelects();
+        }
         patchClasses(popoverEl, { 'is-locked': locked });
         patchClasses(pill, { 'is-locked': locked });
         updateFloatingLock(locked);
@@ -1113,7 +1084,7 @@ export function mountWindowOverlay() {
         ? 'liquid-glass'
         : 'default';
     const colorScheme = portalHost.getAttribute?.('data-color-scheme') || 'light';
-    for (const el of [popoverEl, hoverTipEl, multiPanelEl]) {
+    for (const el of [popoverEl, hoverTipEl, multiPanelEl, selectPortalLayerEl]) {
       if (el.getAttribute?.('data-font-scale') !== scaleKey) {
         el.setAttribute?.('data-font-scale', scaleKey);
       }
@@ -1147,6 +1118,7 @@ export function mountWindowOverlay() {
   portalShadow.appendChild(multiPanelEl);
   portalShadow.appendChild(hoverTipEl);
   portalShadow.appendChild(popoverEl);
+  portalShadow.appendChild(selectPortalLayerEl);
   syncPortalAppearance(initialSettings);
   (document.body || document.documentElement).appendChild(portalHost);
 
@@ -1758,6 +1730,7 @@ export function mountWindowOverlay() {
           portalZoom,
         });
         lastObservedPopoverH = Number(popoverEl.offsetHeight || 0);
+        repositionAllPortaledSelects();
       }
 
       if (tooltipOpen && !popoverOpen && !multiOpen) {
@@ -2097,6 +2070,9 @@ export function mountWindowOverlay() {
     }
     if (popoverOpen === targetOpen) return;
     popoverOpen = targetOpen;
+    if (!popoverOpen) {
+      closeAllPortaledSelects();
+    }
     if (popoverOpen) {
       requestPanelDetails();
       ensureAppMounted();
@@ -2447,7 +2423,12 @@ export function mountWindowOverlay() {
 
   const onDocMouseDown = (e) => {
     if (floating) return;
-    if (popoverOpen && !isEventInside(e, popoverEl) && !isEventInside(e, capsuleHost)) {
+    if (
+      popoverOpen &&
+      !isEventInside(e, popoverEl) &&
+      !isEventInside(e, selectPortalLayerEl) &&
+      !isEventInside(e, capsuleHost)
+    ) {
       setPopoverOpen(false);
     }
     if (multiOpen && !isEventInside(e, multiPanelEl) && !isEventInside(e, capsuleHost)) {
@@ -2874,6 +2855,9 @@ export function mountWindowOverlay() {
       } catch {}
       try {
         hoverWidgetHost.destroy();
+      } catch {}
+      try {
+        closeAllPortaledSelects();
       } catch {}
       try {
         appInstance?.destroy?.();

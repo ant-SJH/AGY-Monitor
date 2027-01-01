@@ -45,6 +45,9 @@ const KNOWN_SPACE_EFFORT_MODEL_BASE_RE =
 const SHORT_EFFORT_SUFFIX_RE =
   /-(?:max|xhigh|extra-high|extra-low|extra|high|medium|low|minimal|xlow|tiered|thinking|preview)$/i;
 
+const CONCRETE_EFFORT_KEY_SUFFIX_RE =
+  /-(?:max|xhigh|extra-high|extra-low|extra|high|medium|low|minimal|xlow)$/i;
+
 const ORCHESTRATOR_ELEMENT_ANNOTATION_RE =
   /\((argon|carbon|neon|hydrogen|helium|helix)-4\)\s*$/i;
 
@@ -248,6 +251,19 @@ export function stripShortEffortSuffix(rawShort = '') {
 export function hasExplicitEffortKeySuffix(rawKey = '') {
   const s = String(rawKey || '').trim();
   return Boolean(s && SHORT_EFFORT_SUFFIX_RE.test(s));
+}
+
+/**
+ * Returns whether a pricing catalog key or short name ends with a concrete thinking-effort tier
+ * (`max`, `xhigh`, `high`, `medium`, `low`, `minimal`, `extra-low`, `xlow`), excluding meta/mode
+ * suffixes such as `tiered`, `preview`, or `thinking`.
+ *
+ * @param {unknown} rawKey
+ * @returns {boolean}
+ */
+export function hasConcreteEffortKeySuffix(rawKey = '') {
+  const s = String(rawKey || '').trim();
+  return Boolean(s && CONCRETE_EFFORT_KEY_SUFFIX_RE.test(s));
 }
 
 /**

@@ -578,18 +578,15 @@
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
-  transform: translateX(-4px);
   pointer-events: none;
   transition:
     opacity var(--dur-fast) var(--ease-fast),
-    transform var(--dur-fast) var(--ease-fast),
     visibility var(--dur-fast) var(--ease-fast);
 }
 
 .ctx-hover-readout.is-visible {
   opacity: 1;
   visibility: visible;
-  transform: translateX(0);
 }
 
 .ctx-hover-readout .swatch {

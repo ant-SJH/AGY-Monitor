@@ -3,9 +3,13 @@
  * Prevents full innerHTML replacements and preserves active DOM element state.
  */
 
-import { readElementAxisScale } from './appearance.js';
+import {
+  readElementAxisScale,
+  readElementCssZoom,
+  readUntransformedAnchorRect,
+} from './appearance.js';
 
-export { readElementAxisScale };
+export { readElementAxisScale, readElementCssZoom, readUntransformedAnchorRect };
 
 export function h(tag, props = {}, children = []) {
   const el = document.createElement(tag);
@@ -354,13 +358,16 @@ export function positionAnchoredPopup(
     minFlipSpace = 140,
     preferredAlign = 'left',
     onOutOfBounds = null,
+    portalSlotEl = null,
   } = {}
 ) {
   if (!rootEl || !triggerEl || !popupEl || !popupEl.style) return;
   if (popupEl.hasAttribute?.('hidden')) return;
 
-  const rootRect = rootEl.getBoundingClientRect?.();
-  const triggerRect = triggerEl.getBoundingClientRect?.();
+  const rawRootRect = rootEl.getBoundingClientRect?.();
+  const rawTriggerRect = triggerEl.getBoundingClientRect?.();
+  const rootRect = readUntransformedAnchorRect(rootEl, rawRootRect) || rawRootRect;
+  const triggerRect = readUntransformedAnchorRect(triggerEl, rawTriggerRect) || rawTriggerRect;
   if (
     !rootRect ||
     !triggerRect ||
@@ -369,14 +376,14 @@ export function positionAnchoredPopup(
     return;
   }
 
-  const bound = resolvePopupBoundaryRect(rootEl);
-  if (!bound) return;
+  const clipBound = resolvePopupBoundaryRect(rootEl);
+  if (!clipBound) return;
 
   if (
-    triggerRect.bottom <= bound.top + 1 ||
-    triggerRect.top >= bound.bottom - 1 ||
-    triggerRect.right <= bound.left + 1 ||
-    triggerRect.left >= bound.right - 1
+    triggerRect.bottom <= clipBound.top + 1 ||
+    triggerRect.top >= clipBound.bottom - 1 ||
+    triggerRect.right <= clipBound.left + 1 ||
+    triggerRect.left >= clipBound.right - 1
   ) {
     if (typeof onOutOfBounds === 'function') {
       onOutOfBounds();
@@ -384,10 +391,51 @@ export function positionAnchoredPopup(
     }
   }
 
-  const scaleX = readElementAxisScale(rootEl, 'x', triggerEl, rootRect);
-  const scaleY = readElementAxisScale(rootEl, 'y', triggerEl, rootRect);
-  const originX = Number(rootRect.left || 0);
-  const originY = Number(rootRect.top || 0);
+  let bound = clipBound;
+  let scaleX;
+  let scaleY;
+  let originX;
+  let originY;
+
+  if (portalSlotEl && portalSlotEl.style) {
+    const portalRoot =
+      typeof portalSlotEl.getRootNode === 'function' ? portalSlotEl.getRootNode() : null;
+    const portalHost = portalRoot?.host || null;
+    const rawZoom = portalHost
+      ? readElementCssZoom(portalHost)
+      : readElementAxisScale(portalSlotEl, 'x');
+    const safeZoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
+    portalSlotEl.style.left = `${triggerRect.left / safeZoom}px`;
+    portalSlotEl.style.top = `${triggerRect.top / safeZoom}px`;
+    portalSlotEl.style.width = `${triggerRect.width / safeZoom}px`;
+    portalSlotEl.style.height = `${triggerRect.height / safeZoom}px`;
+
+    const slotRect = portalSlotEl.getBoundingClientRect?.();
+    const posRect =
+      slotRect && slotRect.width > 0 && slotRect.height > 0 ? slotRect : triggerRect;
+    scaleX = safeZoom;
+    scaleY = safeZoom;
+    originX = Number(posRect.left || 0);
+    originY = Number(posRect.top || 0);
+
+    const winW = typeof window !== 'undefined' ? Number(window.innerWidth || 0) : 0;
+    const winH = typeof window !== 'undefined' ? Number(window.innerHeight || 0) : 0;
+    if (winW > 0 && winH > 0) {
+      bound = {
+        left: 0,
+        top: 0,
+        right: winW,
+        bottom: winH,
+        width: winW,
+        height: winH,
+      };
+    }
+  } else {
+    scaleX = readElementAxisScale(rootEl, 'x', triggerEl, rootRect);
+    scaleY = readElementAxisScale(rootEl, 'y', triggerEl, rootRect);
+    originX = Number(rootRect.left || 0);
+    originY = Number(rootRect.top || 0);
+  }
   const localBound = {
     left: (bound.left - originX) / scaleX,
     right: (bound.right - originX) / scaleX,
@@ -413,6 +461,7 @@ export function positionAnchoredPopup(
   popupEl.style.right = '';
   popupEl.style.top = '';
   popupEl.style.bottom = '';
+  popupEl.style.width = '';
   popupEl.style.minWidth = '';
   popupEl.style.maxWidth = '';
   popupEl.style.maxHeight = '';
@@ -436,13 +485,19 @@ export function positionAnchoredPopup(
   popupEl.style.maxWidth = `${effectiveMaxW}px`;
 
   const rawRect = popupEl.getBoundingClientRect?.();
-  const rawLeft = Number(rawRect?.left);
-  const rawRight = Number(rawRect?.right);
-  const hasRawBox = Number.isFinite(rawLeft) && Number.isFinite(rawRight) && rawRight > rawLeft;
-  const localRawWidth = hasRawBox ? (rawRight - rawLeft) / scaleX : 0;
-  const localRawHeight = Number(rawRect?.height || 0) / scaleY;
-  // 优先读取 offsetWidth，避免入场动画 scale(0.975) 导致测宽偏小
-  const naturalW = Math.max(Number(popupEl.offsetWidth || 0), Math.ceil(localRawWidth));
+  const unscaledPopupRect =
+    rawRect && Number(rawRect.right) > Number(rawRect.left)
+      ? readUntransformedAnchorRect(popupEl, rawRect) || rawRect
+      : null;
+  const hasRawBox = Boolean(unscaledPopupRect);
+  const localRawWidth = hasRawBox
+    ? (Number(unscaledPopupRect.right) - Number(unscaledPopupRect.left)) / scaleX
+    : 0;
+  const localRawHeight = Number(unscaledPopupRect?.height || rawRect?.height || 0) / scaleY;
+  // 优先读取稳定布局盒宽度 offsetWidth，完全隔离任何 CSS transform 动画干扰；
+  // 仅在无真实布局引擎的 Mock DOM (offsetWidth === 0) 下回退到 rect 宽度。
+  const layoutW = Number(popupEl.offsetWidth || 0);
+  const naturalW = layoutW > 0 ? layoutW : Math.ceil(localRawWidth);
   if (naturalW > effectiveMaxW) {
     popupEl.style.minWidth = '0px';
   }
@@ -453,15 +508,14 @@ export function positionAnchoredPopup(
 
   const safeLeft = localBound.left + margin;
   const safeRight = localBound.right - margin;
-  const localRawLeft = hasRawBox ? (rawLeft - originX) / scaleX : localTrigger.left;
-  const localRawRight = hasRawBox ? (rawRight - originX) / scaleX : localTrigger.left + popupW;
-  // 若入场缩放动画（如 scale(0.975)）正在首帧生效，按对称补偿还原终态边界再判断是否越界
-  const scalePadX = hasRawBox ? Math.max(0, (popupW - localRawWidth) / 2) : 0;
-  const naturalLeft = hasRawBox ? localRawLeft - scalePadX : localTrigger.left;
+  const naturalLeft = hasRawBox
+    ? (Number(unscaledPopupRect.left) - originX) / scaleX
+    : localTrigger.left;
   const naturalRight = hasRawBox
-    ? Math.max(localRawRight + scalePadX, naturalLeft + popupW)
+    ? Math.max((Number(unscaledPopupRect.right) - originX) / scaleX, naturalLeft + popupW)
     : naturalLeft + popupW;
-  const fitsAsDefault = hasRawBox && naturalLeft >= safeLeft && naturalRight <= safeRight;
+  const fitsAsDefault =
+    hasRawBox && naturalLeft >= safeLeft - 0.5 && naturalRight <= safeRight + 0.5;
 
   if (!fitsAsDefault) {
     let targetLeft = preferredAlign === 'right' ? localTrigger.right - popupW : localTrigger.left;
@@ -478,19 +532,26 @@ export function positionAnchoredPopup(
       }
     } else if (targetLeft + popupW > safeRight) {
       const rightAlignedLeft = localTrigger.right - popupW;
-      if (rightAlignedLeft >= safeLeft) {
+      if (rightAlignedLeft >= safeLeft && rightAlignedLeft + popupW <= safeRight) {
         targetLeft = rightAlignedLeft;
       } else {
         targetLeft = Math.max(safeLeft, safeRight - popupW);
       }
     }
+    if (targetLeft + popupW > safeRight) {
+      targetLeft = safeRight - popupW;
+    }
     if (targetLeft < safeLeft) {
       targetLeft = safeLeft;
     }
 
-    const offsetLeft = Math.round(targetLeft);
+    const offsetLeft = Math.round(targetLeft * 100) / 100;
     popupEl.style.left = `${offsetLeft}px`;
     popupEl.style.right = 'auto';
+    // Lock computed width before clearing CSS `right: 0` so full-width selects never collapse to min-width
+    if (popupW > 0) {
+      popupEl.style.width = `${Math.round(popupW * 100) / 100}px`;
+    }
   }
 
   const spaceBelow = Math.max(0, localBound.bottom - localTrigger.bottom - gap - margin);

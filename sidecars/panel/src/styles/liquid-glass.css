@@ -333,7 +333,7 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   border-radius: var(--radius-pill);
   background: var(--lg-seg-pill);
   box-shadow: var(--lg-shadow-pill);
-  transition: transform 340ms var(--lg-spring-bounce);
+  transition: transform 280ms var(--lg-spring);
 }
 
 [data-ui-theme="liquid-glass"] .pill-tab {
@@ -410,8 +410,8 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 
 [data-ui-theme="liquid-glass"] .seg-glider.is-ready {
   transition:
-    transform 320ms var(--lg-spring-bounce),
-    width 320ms var(--lg-spring-bounce),
+    transform 260ms var(--lg-spring),
+    width 260ms var(--lg-spring),
     height 220ms var(--lg-spring);
 }
 
@@ -590,14 +590,12 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   font-weight: 500;
   white-space: nowrap;
   opacity: 0;
-  transform: translateX(-4px);
   pointer-events: none;
-  transition: opacity 150ms var(--ease-modern), transform 150ms var(--ease-modern);
+  transition: opacity 150ms var(--ease-modern);
 }
 
 [data-ui-theme="liquid-glass"] .ctx-hover-readout.is-visible {
   opacity: 1;
-  transform: translateX(0);
 }
 
 [data-ui-theme="liquid-glass"] .ctx-hover-readout .swatch {
@@ -1108,26 +1106,45 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   background: var(--lg-danger-soft) !important;
 }
 
-[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger,
+[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger {
+  border-radius: var(--radius-pill);
+  background: var(--lg-select-trigger-bg);
+  border: 1px solid var(--lg-rim-edge);
+  box-shadow: var(--lg-select-trigger-shadow);
+  color: var(--lg-ink-1);
+  transition:
+    background 200ms var(--lg-spring),
+    border-color 200ms var(--lg-spring),
+    box-shadow 200ms var(--lg-spring);
+}
+
+[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger:hover {
+  background: var(--lg-select-trigger-hover);
+}
+
+[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger:active {
+  background: var(--lg-select-trigger-open);
+}
+
+[data-ui-theme="liquid-glass"] .form-row > .custom-select.is-open > .select-trigger {
+  background: var(--lg-select-trigger-open);
+  border-color: var(--lg-rim-top);
+  box-shadow: var(--lg-select-trigger-open-shadow);
+}
+
 [data-ui-theme="liquid-glass"] .steps-inline-scope-select .select-trigger,
 [data-ui-theme="liquid-glass"] .steps-inline-model-select .select-trigger {
   border-radius: var(--radius-pill);
   background: var(--lg-seg-bg);
   color: var(--lg-ink-1);
-}
-
-[data-ui-theme="liquid-glass"] .steps-inline-scope-select .select-trigger,
-[data-ui-theme="liquid-glass"] .steps-inline-model-select .select-trigger {
   box-shadow: inset 0 0 0 0.5px var(--lg-divider);
 }
 
-[data-ui-theme="liquid-glass"] .form-row > .custom-select > .select-trigger:hover,
 [data-ui-theme="liquid-glass"] .steps-inline-scope-select .select-trigger:hover,
 [data-ui-theme="liquid-glass"] .steps-inline-model-select .select-trigger:hover {
   background: var(--lg-card-hover);
 }
 
-[data-ui-theme="liquid-glass"] .form-row > .custom-select.is-open > .select-trigger,
 [data-ui-theme="liquid-glass"] .steps-inline-scope-select.is-open .select-trigger,
 [data-ui-theme="liquid-glass"] .steps-inline-model-select.is-open .select-trigger {
   background: var(--lg-seg-pill);
@@ -1148,6 +1165,59 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   border: 1px solid var(--lg-rim-edge);
   box-shadow: var(--lg-shadow-popover), 0 0 0 0.5px var(--lg-rim-outer);
   z-index: 80;
+}
+
+/* True-refraction Apple Liquid Glass select menus (sidebar, standalone & top-level overlay portal). */
+[data-ui-theme="liquid-glass"] .select-menu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--lg-select-glass-bg);
+  backdrop-filter: var(--lg-select-glass-backdrop);
+  -webkit-backdrop-filter: var(--lg-select-glass-backdrop);
+  border: 1px solid var(--lg-rim-edge);
+  box-shadow: var(--lg-select-glass-shadow);
+  animation: anim-lg-spring-pop 160ms var(--lg-spring);
+}
+
+[data-ui-theme="liquid-glass"] .select-menu[hidden] {
+  display: none !important;
+}
+
+[data-ui-theme="liquid-glass"] .select-menu.is-above {
+  animation-name: anim-lg-spring-pop-up;
+}
+
+[data-ui-theme="liquid-glass"] .select-menu::before {
+  content: '';
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--lg-select-glass-rim);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+[data-ui-theme="liquid-glass"] .select-menu > .select-options-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 2px;
+}
+
+[data-ui-theme="liquid-glass"] .select-menu > .select-search-wrap {
+  border-radius: 12px;
+  background: var(--lg-seg-bg);
+  border: 1px solid var(--lg-divider);
+  margin-bottom: 5px;
 }
 
 /* Floating overlay popovers sit inside a blurred shell where Chromium skips nested blur; use near-opaque tint to prevent table ghosting. */
@@ -1187,18 +1257,40 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 }
 
 [data-ui-theme="liquid-glass"] .select-option {
+  padding: 6px 10px;
+  border-radius: 14px;
+  text-shadow: var(--lg-overlay-text-halo);
+  transition:
+    background 180ms var(--lg-spring),
+    box-shadow 180ms var(--lg-spring),
+    color 180ms var(--lg-spring);
+}
+
+[data-ui-theme="liquid-glass"] .steps-inline-scope-select .select-option,
+[data-ui-theme="liquid-glass"] .steps-inline-model-select .select-option {
   border-radius: 9px;
-  transition: background-color 180ms var(--lg-spring), color 180ms var(--lg-spring);
+}
+
+[data-ui-theme="liquid-glass"] .select-option:not(.is-disabled):hover,
+[data-ui-theme="liquid-glass"] .select-option:not(.is-disabled).is-focused {
+  background: var(--lg-select-opt-hover-bg);
+  box-shadow: var(--lg-select-opt-hover-shadow);
 }
 
 [data-ui-theme="liquid-glass"] .select-option.is-selected {
-  background: var(--lg-accent-soft);
+  background: var(--lg-select-opt-selected-bg);
+  box-shadow: var(--lg-select-opt-selected-shadow);
   color: var(--lg-ink-1);
+  font-weight: 600;
 }
 
 [data-ui-theme="liquid-glass"] .select-option.is-selected:hover,
 [data-ui-theme="liquid-glass"] .select-option.is-selected.is-focused {
-  background: var(--lg-accent-soft-hover);
+  background: var(--lg-select-opt-selected-hover-bg);
+}
+
+[data-ui-theme="liquid-glass"] .select-option.is-selected .select-option-check {
+  color: var(--lg-accent);
 }
 
 [data-ui-theme="liquid-glass"] .select-option.has-divider-after::after {
@@ -1226,22 +1318,18 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 @keyframes anim-lg-spring-pop {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.965);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes anim-lg-spring-pop-up {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.965);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
@@ -1263,7 +1351,7 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   border-radius: 24px;
   border: 1px solid var(--lg-overlay-shell-border);
   box-shadow: var(--lg-shadow-overlay), 0 0 0 0.5px var(--lg-overlay-rim-outer);
-  animation: anim-lg-spring-pop 280ms var(--lg-spring-bounce);
+  animation: anim-lg-spring-pop 180ms var(--lg-spring);
 }
 
 /* Light-mode diagonal Fresnel crystal rim on floating overlay shells; disabled in dark mode (--lg-overlay-fresnel-opacity: 0). */
@@ -1366,7 +1454,7 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   -webkit-backdrop-filter: blur(12px) saturate(185%);
   border: 1px solid var(--lg-rim-edge);
   box-shadow: var(--lg-shadow-popover);
-  animation: anim-lg-spring-pop 260ms var(--lg-spring-bounce);
+  animation: anim-lg-spring-pop 180ms var(--lg-spring);
 }
 
 [data-ui-theme="liquid-glass"].wm-multi-panel .live-task-card,
@@ -1402,11 +1490,10 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
   box-shadow: none;
   color: var(--lg-ink-2);
   transition:
-    background-color 240ms var(--lg-spring),
-    border-color 240ms var(--lg-spring),
-    box-shadow 260ms var(--lg-spring),
-    color 180ms var(--lg-spring),
-    transform 240ms var(--lg-spring-bounce);
+    background-color 220ms var(--lg-spring),
+    border-color 220ms var(--lg-spring),
+    box-shadow 240ms var(--lg-spring),
+    color 180ms var(--lg-spring);
 }
 
 :host(.wm-capsule-host[data-ui-theme="liquid-glass"]) .wm-multi-btn:hover,
@@ -1427,7 +1514,7 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 
 :host(.wm-capsule-host[data-ui-theme="liquid-glass"]) .wm-multi-btn:active,
 :host(.wm-capsule-host[data-ui-theme="liquid-glass"]) .wm-capsule-btn:active {
-  transform: scale(0.965);
+  background: var(--lg-card-active);
 }
 
 :host(.wm-capsule-host[data-ui-theme="liquid-glass"]) .wm-multi-dot,
@@ -1523,7 +1610,8 @@ html[data-standalone="true"][data-ui-theme="liquid-glass"] #app-root,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-ui-theme="liquid-glass"] .progress-track.ctx-segment-meter.is-shimmer::after {
+  [data-ui-theme="liquid-glass"] .progress-track.ctx-segment-meter.is-shimmer::after,
+  [data-ui-theme="liquid-glass"] .select-menu {
     animation: none !important;
   }
 

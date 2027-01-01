@@ -995,3 +995,41 @@ test('SQLite retries legacy JSON archival on next startup when initial rename fa
   assert.equal(existsSync(jsonPath), false, 'pending archival retried and moved legacy JSON on next startup');
   assert.equal(existsSync(bakPath), true, 'archived backup exists after retry');
 });
+
+test('corrupt SQLite quarantine preserves original DB and WAL files instead of deleting them when rename fails', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-tsl-quarantine-safe-'));
+  const prevNow = Date.now;
+  t.after(() => {
+    Date.now = prevNow;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const stamp = 1798275000000;
+  Date.now = () => stamp;
+
+  const jsonPath = join(dir, 'trajectory_cache.json');
+  const dbPath = join(dir, 'trajectory_store.sqlite');
+  const walPath = `${dbPath}-wal`;
+  const corruptWalBlocker = `${dbPath}.corrupt.${stamp}-wal`;
+
+  // Create a corrupt SQLite DB + non-empty WAL and block WAL quarantine rename with a non-empty directory
+  writeFileSync(dbPath, 'not a valid sqlite database image', 'utf8');
+  writeFileSync(walPath, 'precious-wal-bytes', 'utf8');
+  mkdirSync(corruptWalBlocker, { recursive: true });
+  writeFileSync(join(corruptWalBlocker, 'lock.txt'), 'block-rename', 'utf8');
+
+  assert.throws(() => {
+    const store = createTrajectoryCacheStore({
+      cacheFilePath: jsonPath,
+      sqliteFilePath: dbPath,
+      enableSqlite: true,
+      loadJsonFn: loadJsonHelper,
+    });
+    store.getHydratedTrajectory('any-cid');
+  }, /not a database|malformed|SQLITE_NOTADB|SQLITE_CORRUPT/i);
+
+  // Both original DB (rolled back) and WAL MUST remain untouched on disk
+  assert.equal(existsSync(dbPath), true, 'original sqlite file preserved after failed quarantine');
+  assert.equal(existsSync(walPath), true, 'original WAL file preserved after failed quarantine');
+  assert.equal(readFileSync(walPath, 'utf8'), 'precious-wal-bytes');
+});

@@ -2,7 +2,7 @@
 'use strict';
 
 // --- shared/model-name-normalization.mjs ---
-const { GEMINI_ELEMENT_CODENAMES, normalizeEffortToken, normalizeGeminiElementLabel, splitModelLabelAndEffort, canonicalizeOrchestratorBaseLabel, getCanonicalBaseModelLabel, normalizeGeminiElementShortName, stripShortEffortSuffix, hasExplicitEffortKeySuffix, normalizeOrchestratorAnnotationSuffix, getGeminiElementSiblingCatalogKey, normalizeGeminiElementCatalogModelId } = (() => {
+const { GEMINI_ELEMENT_CODENAMES, normalizeEffortToken, normalizeGeminiElementLabel, splitModelLabelAndEffort, canonicalizeOrchestratorBaseLabel, getCanonicalBaseModelLabel, normalizeGeminiElementShortName, stripShortEffortSuffix, hasExplicitEffortKeySuffix, hasConcreteEffortKeySuffix, normalizeOrchestratorAnnotationSuffix, getGeminiElementSiblingCatalogKey, normalizeGeminiElementCatalogModelId } = (() => {
 const GEMINI_ELEMENT_CODENAMES = Object.freeze([
 'argon',
 'carbon',
@@ -31,6 +31,8 @@ const KNOWN_SPACE_EFFORT_MODEL_BASE_RE =
 /^(?:Gemini\s+(?:(?:\d+(?:\.\d+)?\s+)?(?:Pro|Flash(?:\s+Lite)?|Argon|Carbon|Neon|Hydrogen|Helium|Helix))|Claude\s+(?:Opus|Sonnet|Haiku|Fable|Mythos)(?:\s+\d+(?:\.\d+)?)?|Orchestrator(?:\s+Gemini)?\s+(?:(?:\d+(?:\.\d+)?\s+)?(?:Argon|Carbon|Neon|Hydrogen|Helium|Helix)|(?:Claude\s+)?(?:Opus|Sonnet|Haiku|Fable|Mythos)(?:\s+\d+(?:\.\d+)?)?|[A-Za-z][A-Za-z0-9.-]*))$/i;
 const SHORT_EFFORT_SUFFIX_RE =
 /-(?:max|xhigh|extra-high|extra-low|extra|high|medium|low|minimal|xlow|tiered|thinking|preview)$/i;
+const CONCRETE_EFFORT_KEY_SUFFIX_RE =
+/-(?:max|xhigh|extra-high|extra-low|extra|high|medium|low|minimal|xlow)$/i;
 const ORCHESTRATOR_ELEMENT_ANNOTATION_RE =
 /\((argon|carbon|neon|hydrogen|helium|helix)-4\)\s*$/i;
 function capitalizeElementWord(word = '') {
@@ -157,6 +159,11 @@ const s = String(rawKey || '').trim();
 return Boolean(s && SHORT_EFFORT_SUFFIX_RE.test(s));
 }
 
+function hasConcreteEffortKeySuffix(rawKey = '') {
+const s = String(rawKey || '').trim();
+return Boolean(s && CONCRETE_EFFORT_KEY_SUFFIX_RE.test(s));
+}
+
 function normalizeOrchestratorAnnotationSuffix(rawUpstream = '') {
 const s = String(rawUpstream || '').trim();
 if (!s) return '';
@@ -189,7 +196,7 @@ return `gemini-${m4[1].toLowerCase()}${m4[2] || ''}`;
 }
 return s;
 }
-return { GEMINI_ELEMENT_CODENAMES, normalizeEffortToken, normalizeGeminiElementLabel, splitModelLabelAndEffort, canonicalizeOrchestratorBaseLabel, getCanonicalBaseModelLabel, normalizeGeminiElementShortName, stripShortEffortSuffix, hasExplicitEffortKeySuffix, normalizeOrchestratorAnnotationSuffix, getGeminiElementSiblingCatalogKey, normalizeGeminiElementCatalogModelId };
+return { GEMINI_ELEMENT_CODENAMES, normalizeEffortToken, normalizeGeminiElementLabel, splitModelLabelAndEffort, canonicalizeOrchestratorBaseLabel, getCanonicalBaseModelLabel, normalizeGeminiElementShortName, stripShortEffortSuffix, hasExplicitEffortKeySuffix, hasConcreteEffortKeySuffix, normalizeOrchestratorAnnotationSuffix, getGeminiElementSiblingCatalogKey, normalizeGeminiElementCatalogModelId };
 })();
 
 // --- shared/settings-normalization.mjs ---
@@ -909,6 +916,10 @@ warning: [
 ],
 'chevron-left': [
 { tag: 'path', attrs: { d: 'M9.8 4l-4 4 4 4' } },
+],
+'chevrons-up-down': [
+{ tag: 'path', attrs: { d: 'M5 6.2L8 3.2l3 3' } },
+{ tag: 'path', attrs: { d: 'M5 9.8L8 12.8l3-3' } },
 ],
 layers: [
 { tag: 'path', attrs: { d: 'M8 2L2 5.2 8 8.4l6-3.2L8 2z' } },
@@ -1838,7 +1849,7 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.str.off': '关闭',
 'settings.oth.modelFormat': '模型名称',
 'settings.oth.modelShort': '简洁 (如 neon high)',
-'settings.oth.modelUpstream': '完整 (如 gemini-neon high)',
+'settings.oth.modelUpstream': '原始 ID (如 gemini-4-neon high)',
 'settings.oth.cacheLabel': '缓存与重置',
 'settings.oth.rebuildBtn': '重建缓存',
 'settings.oth.rebuildingBtn': '重建中…',
@@ -2300,7 +2311,7 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.str.off': 'Off',
 'settings.oth.modelFormat': 'Model Name',
 'settings.oth.modelShort': 'Short (e.g. neon high)',
-'settings.oth.modelUpstream': 'Full (e.g. gemini-neon high)',
+'settings.oth.modelUpstream': 'Raw ID (e.g. gemini-4-neon high)',
 'settings.oth.cacheLabel': 'Cache & Reset',
 'settings.oth.rebuildBtn': 'Rebuild Cache',
 'settings.oth.rebuildingBtn': 'Rebuilding…',
@@ -2436,7 +2447,7 @@ return { I18N_DICTIONARIES, normalizeI18nLanguage, detectHostSystemLocale, i18nS
 })();
 
 // --- src/core/appearance.js ---
-const { THEME_ACCENT_PRESETS, FONT_SCALE_FACTORS, PANEL_SCALE_FACTORS, normalizeClientThemeAccent, normalizeClientFontScale, normalizeClientUiTheme, resolveSettingsUiTheme, isLiquidGlassActiveForElement, normalizeClientModernUi, resolveSettingsModernUi, isModernUiActiveForElement, parseCssColorLuminance, detectHostColorScheme, applyAppearanceToRoot, readElementAxisScale, readElementCssZoom, attachLiquidGlassSheen } = (() => {
+const { THEME_ACCENT_PRESETS, FONT_SCALE_FACTORS, PANEL_SCALE_FACTORS, normalizeClientThemeAccent, normalizeClientFontScale, normalizeClientUiTheme, resolveSettingsUiTheme, isLiquidGlassActiveForElement, normalizeClientModernUi, resolveSettingsModernUi, isModernUiActiveForElement, parseCssColorLuminance, detectHostColorScheme, applyAppearanceToRoot, readElementAxisScale, readElementCssZoom, readUntransformedAnchorRect, attachLiquidGlassSheen } = (() => {
 const THEME_ACCENT_PRESETS = Object.freeze([
 { key: 'host', labelKey: 'settings.gen.accentHost', cssColor: '' },
 { key: 'blue', labelKey: 'settings.gen.accentBlue', cssColor: 'hsl(217 84% 53%)' },
@@ -2940,6 +2951,77 @@ return acc;
 }
 return 1;
 }
+function readOwnTransformScale(el) {
+if (!el) return null;
+const view = el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+const getStyle =
+typeof view?.getComputedStyle === 'function'
+? view.getComputedStyle.bind(view)
+: typeof globalThis.getComputedStyle === 'function'
+? globalThis.getComputedStyle.bind(globalThis)
+: null;
+if (!getStyle) return null;
+let transform = '';
+try {
+transform = String(getStyle(el)?.transform || '').trim();
+} catch {
+return null;
+}
+if (!transform || transform === 'none') return null;
+const m2d = transform.match(/^matrix\(\s*([^)]+)\)$/);
+if (m2d) {
+const parts = m2d[1].split(',').map((s) => Number.parseFloat(s.trim()));
+if (parts.length === 6 && parts.every(Number.isFinite)) {
+const [a, b, c, d] = parts;
+if (Math.abs(b) > 1e-4 || Math.abs(c) > 1e-4) return null;
+const scaleX = Math.abs(a);
+const scaleY = Math.abs(d);
+if (scaleX > 0.1 && scaleY > 0.1 && (Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001)) {
+return { scaleX, scaleY };
+}
+}
+return null;
+}
+const m3d = transform.match(/^matrix3d\(\s*([^)]+)\)$/);
+if (m3d) {
+const parts = m3d[1].split(',').map((s) => Number.parseFloat(s.trim()));
+if (parts.length === 16 && parts.every(Number.isFinite)) {
+const [m11, m12, m13, , m21, m22, m23] = parts;
+if (Math.abs(m12) > 1e-4 || Math.abs(m13) > 1e-4 || Math.abs(m21) > 1e-4 || Math.abs(m23) > 1e-4) {
+return null;
+}
+const scaleX = Math.abs(m11);
+const scaleY = Math.abs(m22);
+if (scaleX > 0.1 && scaleY > 0.1 && (Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001)) {
+return { scaleX, scaleY };
+}
+}
+}
+return null;
+}
+
+function readUntransformedAnchorRect(el, rawRect = null) {
+const rect = rawRect || el?.getBoundingClientRect?.();
+if (!rect) return null;
+if (!(rect.width > 0 && rect.height > 0)) {
+return rect;
+}
+const ownScale = readOwnTransformScale(el);
+if (!ownScale) return rect;
+const fullW = Number(rect.width) / ownScale.scaleX;
+const fullH = Number(rect.height) / ownScale.scaleY;
+if (!(fullW > 0 && fullH > 0)) return rect;
+const cx = (Number(rect.left || 0) + Number(rect.right || 0)) / 2;
+const cy = (Number(rect.top || 0) + Number(rect.bottom || 0)) / 2;
+return {
+left: cx - fullW / 2,
+right: cx + fullW / 2,
+top: cy - fullH / 2,
+bottom: cy + fullH / 2,
+width: fullW,
+height: fullH,
+};
+}
 
 function attachLiquidGlassSheen(rootEl) {
 if (!rootEl || typeof rootEl.addEventListener !== 'function') return () => {};
@@ -2999,7 +3081,7 @@ rootEl.removeEventListener('pointermove', onPointerMove);
 rootEl.removeEventListener('pointerleave', onPointerLeave);
 };
 }
-return { THEME_ACCENT_PRESETS, FONT_SCALE_FACTORS, PANEL_SCALE_FACTORS, normalizeClientThemeAccent, normalizeClientFontScale, normalizeClientUiTheme, resolveSettingsUiTheme, isLiquidGlassActiveForElement, normalizeClientModernUi, resolveSettingsModernUi, isModernUiActiveForElement, parseCssColorLuminance, detectHostColorScheme, applyAppearanceToRoot, readElementAxisScale, readElementCssZoom, attachLiquidGlassSheen };
+return { THEME_ACCENT_PRESETS, FONT_SCALE_FACTORS, PANEL_SCALE_FACTORS, normalizeClientThemeAccent, normalizeClientFontScale, normalizeClientUiTheme, resolveSettingsUiTheme, isLiquidGlassActiveForElement, normalizeClientModernUi, resolveSettingsModernUi, isModernUiActiveForElement, parseCssColorLuminance, detectHostColorScheme, applyAppearanceToRoot, readElementAxisScale, readElementCssZoom, readUntransformedAnchorRect, attachLiquidGlassSheen };
 })();
 
 // --- src/core/domPatch.js ---
@@ -3294,12 +3376,15 @@ maxHeight = 220,
 minFlipSpace = 140,
 preferredAlign = 'left',
 onOutOfBounds = null,
+portalSlotEl = null,
 } = {}
 ) {
 if (!rootEl || !triggerEl || !popupEl || !popupEl.style) return;
 if (popupEl.hasAttribute?.('hidden')) return;
-const rootRect = rootEl.getBoundingClientRect?.();
-const triggerRect = triggerEl.getBoundingClientRect?.();
+const rawRootRect = rootEl.getBoundingClientRect?.();
+const rawTriggerRect = triggerEl.getBoundingClientRect?.();
+const rootRect = readUntransformedAnchorRect(rootEl, rawRootRect) || rawRootRect;
+const triggerRect = readUntransformedAnchorRect(triggerEl, rawTriggerRect) || rawTriggerRect;
 if (
 !rootRect ||
 !triggerRect ||
@@ -3307,23 +3392,61 @@ if (
 ) {
 return;
 }
-const bound = resolvePopupBoundaryRect(rootEl);
-if (!bound) return;
+const clipBound = resolvePopupBoundaryRect(rootEl);
+if (!clipBound) return;
 if (
-triggerRect.bottom <= bound.top + 1 ||
-triggerRect.top >= bound.bottom - 1 ||
-triggerRect.right <= bound.left + 1 ||
-triggerRect.left >= bound.right - 1
+triggerRect.bottom <= clipBound.top + 1 ||
+triggerRect.top >= clipBound.bottom - 1 ||
+triggerRect.right <= clipBound.left + 1 ||
+triggerRect.left >= clipBound.right - 1
 ) {
 if (typeof onOutOfBounds === 'function') {
 onOutOfBounds();
 return false;
 }
 }
-const scaleX = readElementAxisScale(rootEl, 'x', triggerEl, rootRect);
-const scaleY = readElementAxisScale(rootEl, 'y', triggerEl, rootRect);
-const originX = Number(rootRect.left || 0);
-const originY = Number(rootRect.top || 0);
+let bound = clipBound;
+let scaleX;
+let scaleY;
+let originX;
+let originY;
+if (portalSlotEl && portalSlotEl.style) {
+const portalRoot =
+typeof portalSlotEl.getRootNode === 'function' ? portalSlotEl.getRootNode() : null;
+const portalHost = portalRoot?.host || null;
+const rawZoom = portalHost
+? readElementCssZoom(portalHost)
+: readElementAxisScale(portalSlotEl, 'x');
+const safeZoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
+portalSlotEl.style.left = `${triggerRect.left / safeZoom}px`;
+portalSlotEl.style.top = `${triggerRect.top / safeZoom}px`;
+portalSlotEl.style.width = `${triggerRect.width / safeZoom}px`;
+portalSlotEl.style.height = `${triggerRect.height / safeZoom}px`;
+const slotRect = portalSlotEl.getBoundingClientRect?.();
+const posRect =
+slotRect && slotRect.width > 0 && slotRect.height > 0 ? slotRect : triggerRect;
+scaleX = safeZoom;
+scaleY = safeZoom;
+originX = Number(posRect.left || 0);
+originY = Number(posRect.top || 0);
+const winW = typeof window !== 'undefined' ? Number(window.innerWidth || 0) : 0;
+const winH = typeof window !== 'undefined' ? Number(window.innerHeight || 0) : 0;
+if (winW > 0 && winH > 0) {
+bound = {
+left: 0,
+top: 0,
+right: winW,
+bottom: winH,
+width: winW,
+height: winH,
+};
+}
+} else {
+scaleX = readElementAxisScale(rootEl, 'x', triggerEl, rootRect);
+scaleY = readElementAxisScale(rootEl, 'y', triggerEl, rootRect);
+originX = Number(rootRect.left || 0);
+originY = Number(rootRect.top || 0);
+}
 const localBound = {
 left: (bound.left - originX) / scaleX,
 right: (bound.right - originX) / scaleX,
@@ -3345,6 +3468,7 @@ popupEl.style.left = '';
 popupEl.style.right = '';
 popupEl.style.top = '';
 popupEl.style.bottom = '';
+popupEl.style.width = '';
 popupEl.style.minWidth = '';
 popupEl.style.maxWidth = '';
 popupEl.style.maxHeight = '';
@@ -3365,12 +3489,17 @@ Number.isFinite(cssMaxW) && cssMaxW > 0
 : availWidth;
 popupEl.style.maxWidth = `${effectiveMaxW}px`;
 const rawRect = popupEl.getBoundingClientRect?.();
-const rawLeft = Number(rawRect?.left);
-const rawRight = Number(rawRect?.right);
-const hasRawBox = Number.isFinite(rawLeft) && Number.isFinite(rawRight) && rawRight > rawLeft;
-const localRawWidth = hasRawBox ? (rawRight - rawLeft) / scaleX : 0;
-const localRawHeight = Number(rawRect?.height || 0) / scaleY;
-const naturalW = Math.max(Number(popupEl.offsetWidth || 0), Math.ceil(localRawWidth));
+const unscaledPopupRect =
+rawRect && Number(rawRect.right) > Number(rawRect.left)
+? readUntransformedAnchorRect(popupEl, rawRect) || rawRect
+: null;
+const hasRawBox = Boolean(unscaledPopupRect);
+const localRawWidth = hasRawBox
+? (Number(unscaledPopupRect.right) - Number(unscaledPopupRect.left)) / scaleX
+: 0;
+const localRawHeight = Number(unscaledPopupRect?.height || rawRect?.height || 0) / scaleY;
+const layoutW = Number(popupEl.offsetWidth || 0);
+const naturalW = layoutW > 0 ? layoutW : Math.ceil(localRawWidth);
 if (naturalW > effectiveMaxW) {
 popupEl.style.minWidth = '0px';
 }
@@ -3380,14 +3509,14 @@ naturalW > 0 ? naturalW : Math.max(localTrigger.width, 210)
 );
 const safeLeft = localBound.left + margin;
 const safeRight = localBound.right - margin;
-const localRawLeft = hasRawBox ? (rawLeft - originX) / scaleX : localTrigger.left;
-const localRawRight = hasRawBox ? (rawRight - originX) / scaleX : localTrigger.left + popupW;
-const scalePadX = hasRawBox ? Math.max(0, (popupW - localRawWidth) / 2) : 0;
-const naturalLeft = hasRawBox ? localRawLeft - scalePadX : localTrigger.left;
+const naturalLeft = hasRawBox
+? (Number(unscaledPopupRect.left) - originX) / scaleX
+: localTrigger.left;
 const naturalRight = hasRawBox
-? Math.max(localRawRight + scalePadX, naturalLeft + popupW)
+? Math.max((Number(unscaledPopupRect.right) - originX) / scaleX, naturalLeft + popupW)
 : naturalLeft + popupW;
-const fitsAsDefault = hasRawBox && naturalLeft >= safeLeft && naturalRight <= safeRight;
+const fitsAsDefault =
+hasRawBox && naturalLeft >= safeLeft - 0.5 && naturalRight <= safeRight + 0.5;
 if (!fitsAsDefault) {
 let targetLeft = preferredAlign === 'right' ? localTrigger.right - popupW : localTrigger.left;
 if (preferredAlign === 'right') {
@@ -3403,18 +3532,24 @@ targetLeft = Math.max(safeLeft, safeRight - popupW);
 }
 } else if (targetLeft + popupW > safeRight) {
 const rightAlignedLeft = localTrigger.right - popupW;
-if (rightAlignedLeft >= safeLeft) {
+if (rightAlignedLeft >= safeLeft && rightAlignedLeft + popupW <= safeRight) {
 targetLeft = rightAlignedLeft;
 } else {
 targetLeft = Math.max(safeLeft, safeRight - popupW);
 }
 }
+if (targetLeft + popupW > safeRight) {
+targetLeft = safeRight - popupW;
+}
 if (targetLeft < safeLeft) {
 targetLeft = safeLeft;
 }
-const offsetLeft = Math.round(targetLeft);
+const offsetLeft = Math.round(targetLeft * 100) / 100;
 popupEl.style.left = `${offsetLeft}px`;
 popupEl.style.right = 'auto';
+if (popupW > 0) {
+popupEl.style.width = `${Math.round(popupW * 100) / 100}px`;
+}
 }
 const spaceBelow = Math.max(0, localBound.bottom - localTrigger.bottom - gap - margin);
 const spaceAbove = Math.max(0, localTrigger.top - localBound.top - gap - margin);
@@ -4040,14 +4175,80 @@ const THINKING_EFFORT_HAS_RE =
 /(?:^|[-_\s(])(xhigh|extra[-_\s]?high|extra[-_\s]?low|extra|high|medium|low|minimal|xlow|max|thinking)(?:$|[-_\s)])/i;
 const THINKING_EFFORT_SUFFIX_RE =
 /(?:^|[-_\s(])(xhigh|extra[-_\s]?high|extra[-_\s]?low|extra|high|medium|low|minimal|xlow|max|thinking)(?:\s*\))?$/i;
+const SHORT_CONCRETE_EFFORT_SUFFIX_RE =
+/(?:^|[-_\s(])(xhigh|extra[-_\s]?high|extra[-_\s]?low|extra|high|medium|low|minimal|xlow|max)(?:\s*\))?$/i;
+const SHORT_ABBREV_EFFORT_TAIL_RE = /-(?:h|l|m|xh)$/i;
 const SHORT_EFFORT_SUFFIX_FORMAT_RE =
 /^(.+?)-(xhigh|extra[-_]?high|extra[-_]?low|extra|high|medium|low|minimal|xlow|max|thinking)$/;
 const PROPER_NAME_EFFORT_LIKE_RE = /^qwen\d*(?:\.\d+)?-max$/i;
-function extractThinkingEffortSuffix(candidates) {
+const KNOWN_MODEL_IDENTITY_STEM_RE =
+/(?:^|[-_\s(])(argon|carbon|neon|hydrogen|helium|helix|opus|sonnet|haiku|fable|mythos|nano-banana|flash|pro|gpt|o[134])(?:$|[-_\s.)])/i;
+const VERSIONED_IDENTITY_STEMS = new Set([
+'opus',
+'sonnet',
+'haiku',
+'fable',
+'mythos',
+'nano-banana',
+'flash',
+'pro',
+'gpt',
+]);
+const MODEL_VARIANT_QUALIFIER_RE =
+/(?:^|[-_\s(])(lite|image|img|mini|nano|pro|codex|astra|rosalind|research|discovery|oss|healthcare|hc|law|cyber|sol|terra|luna)(?=$|[-_\s.)])/gi;
+function extractKnownModelIdentity(raw) {
+const clean = stripCompactionMarker(String(raw ?? '')).trim().toLowerCase();
+if (!clean || /^model_placeholder_/i.test(clean)) {
+return { stem: '', version: '', variants: '' };
+}
+const match = clean.match(KNOWN_MODEL_IDENTITY_STEM_RE);
+if (!match) return { stem: '', version: '', variants: '' };
+const stem = match[1];
+let version = '';
+if (VERSIONED_IDENTITY_STEMS.has(stem)) {
+const dashedVer = clean.match(
+new RegExp(`(?:^|[-_\\s(])(\\d+(?:[.-]\\d+)?)[-\\s_]+${stem}(?:$|[-_\\s.)])`, 'i')
+);
+const trailingVer = clean.match(
+new RegExp(`(?:^|[-_\\s(])${stem}[-\\s_]+(\\d+(?:[.-]\\d+)?)(?:$|[-_\\s.)])`, 'i')
+);
+const rawVer = (dashedVer && dashedVer[1]) || (trailingVer && trailingVer[1]) || '';
+version = rawVer ? rawVer.replace(/-/g, '.') : '';
+}
+const variantSet = new Set();
+for (const m of clean.matchAll(MODEL_VARIANT_QUALIFIER_RE)) {
+const q = m[1].toLowerCase();
+if (q === stem) continue;
+if (q === 'img') variantSet.add('image');
+else if (q === 'hc') variantSet.add('healthcare');
+else variantSet.add(q);
+}
+const variants = [...variantSet].sort().join(',');
+return { stem, version, variants };
+}
+function isEffortHintCompatibleWithBase(hint, baseIdentity) {
+if (!baseIdentity || !baseIdentity.stem) return true;
+const hintIdentity = extractKnownModelIdentity(hint);
+if (!hintIdentity.stem) return true;
+if (hintIdentity.stem !== baseIdentity.stem) return false;
+if (baseIdentity.version && hintIdentity.version && baseIdentity.version !== hintIdentity.version) {
+return false;
+}
+if (baseIdentity.variants !== hintIdentity.variants) {
+return false;
+}
+return true;
+}
+function extractThinkingEffortSuffix(
+candidates,
+{ includeThinking = true, baseIdentity = null } = {}
+) {
+const re = includeThinking ? THINKING_EFFORT_SUFFIX_RE : SHORT_CONCRETE_EFFORT_SUFFIX_RE;
 for (const raw of candidates) {
 const clean = stripCompactionMarker(String(raw ?? '')).trim();
 if (!clean) continue;
-const match = clean.match(THINKING_EFFORT_SUFFIX_RE);
+if (!isEffortHintCompatibleWithBase(clean, baseIdentity)) continue;
+const match = clean.match(re);
 if (!match) continue;
 const token = match[1].toLowerCase().replace(/[\s_]+/g, '-');
 if (token === 'extra-high' || token === 'extrahigh' || token === 'extra') return 'xhigh';
@@ -4070,10 +4271,16 @@ rawToken === 'extra-high' || rawToken === 'extrahigh' || rawToken === 'extra'
 : rawToken;
 return `${match[1]} ${effort}`;
 }
-function appendThinkingEffortIfMissing(baseName, hintCandidates) {
+function appendThinkingEffortIfMissing(
+baseName,
+hintCandidates,
+{ includeThinking = true, guardAbbrevSuffix = false } = {}
+) {
 const base = String(baseName ?? '').trim();
 if (!base || THINKING_EFFORT_HAS_RE.test(base)) return base;
-const effort = extractThinkingEffortSuffix(hintCandidates);
+if (guardAbbrevSuffix && SHORT_ABBREV_EFFORT_TAIL_RE.test(base)) return base;
+const baseIdentity = extractKnownModelIdentity(base);
+const effort = extractThinkingEffortSuffix(hintCandidates, { includeThinking, baseIdentity });
 return effort ? `${base} ${effort}` : base;
 }
 
@@ -4355,8 +4562,19 @@ normalizeGeminiElementShortName(normalizeGeminiElementLabel(cleanRawBase))
 : formatGeminiShortAlias(cleanRawBase)
 : formatGeminiShortAlias(cleanRawBase)
 : cleanRawBase;
+const isAggregateTarget =
+Array.isArray(target.upstreamModels) || typeof target.calls === 'number';
+const singleStepResponseHints = isAggregateTarget
+? []
+: [responseText, upstreamText].filter((s) => s && !s.includes(' / '));
 const baseText = showUpstream
 ? appendThinkingEffortIfMissing(rawDisplayBase, [shortText, labelText, modelKeyText])
+: modelDisplayMode === 'short' && !preferLabelInShort
+? appendThinkingEffortIfMissing(
+rawDisplayBase,
+[shortText, labelText, modelKeyText, ...singleStepResponseHints],
+{ includeThinking: false, guardAbbrevSuffix: true }
+)
 : rawDisplayBase;
 const text = `${baseText}${compactionSuffix}`;
 const fullUpstreamWithSuffix = `${cleanRawBase}${compactionSuffix}`;
@@ -9714,18 +9932,36 @@ if (matched) out.push(opt);
 }
 return out;
 }
+const handledKeydownEvents = new WeakSet();
+const activeOpenSelectInstances = new Set();
+function resolveSelectRootNode(node) {
+let root = typeof node?.getRootNode === 'function' ? node.getRootNode() : null;
+if (!root || root === node) {
+let cur = node;
+while (cur?.parentNode) cur = cur.parentNode;
+root = cur;
+}
+return root || null;
+}
 const CustomSelect = defineComponent({
 name: 'CustomSelect',
 setup({ getProps, setProps, emit, onCleanup }) {
 let isOpen = false;
 let focusedIndex = -1;
+let focusedValue = null;
 let lastOpenMenuLayoutSig = '';
 let searchQuery = '';
 const initialIcon = getProps().icon;
 const leadIcon = createSvgIcon(initialIcon || 'bolt', { size: 13 });
 patchAttr(leadIcon, 'hidden', !initialIcon);
 const triggerLabel = h('span', { className: 'select-label' });
-const chevronIcon = createSvgIcon('chevron-down', { size: 13 });
+const getChevronIconName = (open) =>
+getProps().chevronStyle === 'dual'
+? 'chevrons-up-down'
+: open
+? 'chevron-up'
+: 'chevron-down';
+const chevronIcon = createSvgIcon(getChevronIconName(false), { size: 13 });
 const triggerBtn = h(
 'button',
 {
@@ -9755,6 +9991,7 @@ closeIconSize: 10,
 onInput: (val) => {
 searchQuery = val;
 focusedIndex = 0;
+focusedValue = null;
 renderMenuOptions();
 },
 onClear: () => {
@@ -9777,6 +10014,7 @@ const menuEl = h(
 className: 'select-menu',
 role: 'listbox',
 hidden: true,
+onKeydown: handleKeydown,
 },
 [searchWrap, optionsListEl, emptyHintEl]
 );
@@ -9788,6 +10026,94 @@ getProps().className,
 .filter(Boolean)
 .join(' ');
 const rootEl = h('div', { className: initialClass }, [triggerBtn, menuEl]);
+let activePortalLayer = null;
+let portalSlotEl = null;
+const portalEntry = {
+close: () => {
+if (isOpen) toggleOpen(false);
+},
+reposition: () => {
+if (isOpen) positionMenu({ closeIfOutOfBounds: true });
+},
+};
+function isHiddenInSubtree(node) {
+let cur = node;
+while (cur) {
+if (cur.nodeType === 1 && cur.hasAttribute?.('hidden')) {
+return true;
+}
+cur = cur.parentNode || null;
+}
+return false;
+}
+const selectInstanceEntry = {
+rootEl,
+close: () => {
+if (isOpen) toggleOpen(false);
+},
+};
+function findPortalLayer() {
+const root = resolveSelectRootNode(rootEl);
+if (!root || typeof root.querySelector !== 'function') return null;
+const layer = root.querySelector('.wm-select-portal-layer');
+return layer && layer !== rootEl ? layer : null;
+}
+function syncPortalSlotClasses() {
+if (!portalSlotEl) return;
+const { multiple, className } = getProps();
+portalSlotEl.className = [
+'wm-select-portal-slot',
+multiple ? 'is-multi' : '',
+className || '',
+isOpen ? 'is-open' : '',
+]
+.filter(Boolean)
+.join(' ');
+}
+function mountMenuToPortal() {
+const layer = findPortalLayer();
+if (!layer) return false;
+if (!portalSlotEl) {
+portalSlotEl = h('div', { className: 'wm-select-portal-slot' });
+}
+syncPortalSlotClasses();
+if (menuEl.parentNode !== portalSlotEl) {
+portalSlotEl.appendChild(menuEl);
+}
+if (portalSlotEl.parentNode !== layer) {
+layer.appendChild(portalSlotEl);
+}
+patchClasses(menuEl, { 'is-portal': true });
+if (activePortalLayer && activePortalLayer !== layer) {
+activePortalLayer.__unregisterPortaledSelect?.(portalEntry);
+}
+activePortalLayer = layer;
+layer.__registerPortaledSelect?.(portalEntry);
+return true;
+}
+function unmountMenuFromPortal() {
+if (activePortalLayer) {
+activePortalLayer.__unregisterPortaledSelect?.(portalEntry);
+activePortalLayer = null;
+}
+if (portalSlotEl && portalSlotEl.parentNode) {
+portalSlotEl.parentNode.removeChild(portalSlotEl);
+}
+patchClasses(menuEl, { 'is-portal': false, 'is-above': false });
+if (menuEl.style) {
+menuEl.style.left = '';
+menuEl.style.right = '';
+menuEl.style.top = '';
+menuEl.style.bottom = '';
+menuEl.style.width = '';
+menuEl.style.minWidth = '';
+menuEl.style.maxWidth = '';
+menuEl.style.maxHeight = '';
+}
+if (menuEl.parentNode !== rootEl) {
+rootEl.appendChild(menuEl);
+}
+}
 function isSearchActiveForOptions(options) {
 const { searchable = false, searchThreshold = 6 } = getProps();
 return Boolean(searchable) && options.length >= Math.max(1, Number(searchThreshold) || 6);
@@ -9802,6 +10128,7 @@ if (!searchQuery && !searchInput.value) return;
 searchQuery = '';
 searchInput.value = '';
 focusedIndex = 0;
+focusedValue = null;
 renderMenuOptions();
 if (refocus && typeof searchInput.focus === 'function') {
 searchInput.focus();
@@ -9816,11 +10143,16 @@ return new Set(normalizeMultiSelection(modelValue, options, allValue));
 }
 function positionMenu({ closeIfOutOfBounds = false } = {}) {
 if (!isOpen) return;
+if (closeIfOutOfBounds && isHiddenInSubtree(rootEl)) {
+toggleOpen(false);
+return;
+}
 positionAnchoredPopup(rootEl, triggerBtn, menuEl, {
-margin: 6,
+margin: activePortalLayer ? 8 : 6,
 gap: 4,
 maxHeight: isSearchActiveForOptions(getProps().options || []) ? 268 : 220,
 minFlipSpace: 140,
+portalSlotEl: activePortalLayer ? portalSlotEl : null,
 onOutOfBounds: closeIfOutOfBounds ? () => toggleOpen(false) : null,
 });
 }
@@ -9850,6 +10182,14 @@ return sig;
 function toggleOpen(nextOpen, { focusSearch = false } = {}) {
 isOpen = Boolean(nextOpen);
 if (isOpen) {
+const myRoot = resolveSelectRootNode(rootEl);
+for (const other of [...activeOpenSelectInstances]) {
+if (other === selectInstanceEntry) continue;
+if (!myRoot || resolveSelectRootNode(other.rootEl) === myRoot) {
+other.close();
+}
+}
+activeOpenSelectInstances.add(selectInstanceEntry);
 searchQuery = '';
 searchInput.value = '';
 const opts = getProps().options || [];
@@ -9858,17 +10198,22 @@ focusedIndex = Math.max(
 0,
 opts.findIndex((o) => selSet.has(o.value))
 );
+focusedValue = opts[focusedIndex]?.value ?? null;
 renderMenuOptions();
+mountMenuToPortal();
 lastOpenMenuLayoutSig = buildMenuLayoutSig(opts, triggerLabel.textContent || '');
 } else {
+activeOpenSelectInstances.delete(selectInstanceEntry);
 searchQuery = '';
 searchInput.value = '';
+focusedValue = null;
 lastOpenMenuLayoutSig = '';
+unmountMenuFromPortal();
 }
 patchClasses(rootEl, { 'is-open': isOpen });
 patchAttr(triggerBtn, 'aria-expanded', isOpen ? 'true' : 'false');
 patchAttr(menuEl, 'hidden', !isOpen);
-patchSvgIcon(chevronIcon, isOpen ? 'chevron-up' : 'chevron-down');
+patchSvgIcon(chevronIcon, getChevronIconName(isOpen));
 setRepositionListeners(isOpen);
 if (isOpen) {
 positionMenu();
@@ -9887,7 +10232,15 @@ if (option.disabled && !getSelectedSet().has(option.value)) return;
 const { multiple, options = [], allValue = '', collapseAll = false } = getProps();
 if (!multiple) {
 const prevVal = getProps().modelValue;
+const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+const focusInsideMenu = Boolean(
+activeEl && typeof menuEl.contains === 'function' && menuEl.contains(activeEl)
+);
+const wasPortaled = Boolean(portalSlotEl);
 toggleOpen(false);
+if ((focusInsideMenu || wasPortaled) && typeof triggerBtn.focus === 'function') {
+triggerBtn.focus();
+}
 if (option.value !== prevVal) {
 setProps({ modelValue: option.value });
 emit('update:modelValue', option.value);
@@ -9925,18 +10278,87 @@ emit('update:modelValue', nextList);
 renderMenuOptions();
 }
 }
+function getFocusableMenuItems() {
+const items = [];
+if (!searchWrap.hasAttribute('hidden')) {
+items.push(searchInput);
+if (!searchClearBtn.hasAttribute('hidden')) {
+items.push(searchClearBtn);
+}
+}
+const optionNodes = optionsListEl.children || [];
+for (let i = 0; i < optionNodes.length; i++) {
+const node = optionNodes[i];
+if (!node || node.hasAttribute?.('hidden') || node.hasAttribute?.('disabled')) continue;
+items.push(node);
+}
+return items;
+}
+function syncFocusedIndex(visibleOpts) {
+if (isOpen && focusedValue != null) {
+const matchedIdx = visibleOpts.findIndex((o) => o.value === focusedValue);
+if (matchedIdx >= 0) {
+focusedIndex = matchedIdx;
+} else {
+focusedIndex =
+visibleOpts.length > 0
+? Math.min(Math.max(focusedIndex, 0), visibleOpts.length - 1)
+: -1;
+focusedValue = focusedIndex >= 0 ? visibleOpts[focusedIndex]?.value ?? null : null;
+}
+} else if (focusedIndex >= visibleOpts.length) {
+focusedIndex = visibleOpts.length > 0 ? 0 : -1;
+focusedValue = focusedIndex >= 0 ? visibleOpts[focusedIndex]?.value ?? null : null;
+} else if (isOpen && focusedIndex >= 0 && focusedValue == null) {
+focusedValue = visibleOpts[focusedIndex]?.value ?? null;
+}
+return focusedIndex;
+}
 function handleKeydown(e) {
+if (e && typeof e === 'object') {
+if (handledKeydownEvents.has(e)) return;
+handledKeydownEvents.add(e);
+}
+const fromTrigger = e?.target === triggerBtn || !e?.target;
 const fromSearchInput = e?.target === searchInput;
+const optionNodes = optionsListEl.children || [];
+const focusedOptionIdx =
+e?.target && typeof Array.prototype.indexOf === 'function'
+? Array.prototype.indexOf.call(optionNodes, e.target)
+: -1;
 const visibleOpts = getVisibleOptions();
+syncFocusedIndex(visibleOpts);
+if (e.key === 'Tab' && isOpen && activePortalLayer) {
+const focusables = getFocusableMenuItems();
+if (fromTrigger && !e.shiftKey && focusables.length > 0) {
+e.preventDefault();
+focusables[0].focus?.();
+return;
+}
+if (focusables.length > 0 && e?.target === focusables[0] && e.shiftKey) {
+e.preventDefault();
+triggerBtn.focus?.();
+return;
+}
+if (focusables.length > 0 && e?.target === focusables[focusables.length - 1] && !e.shiftKey) {
+toggleOpen(false);
+triggerBtn.focus?.();
+return;
+}
+}
 if (e.key === 'ArrowDown') {
 if (!visibleOpts.length && isOpen) return;
 e.preventDefault();
 if (!isOpen) {
 toggleOpen(true);
 } else if (visibleOpts.length > 0) {
-focusedIndex = (focusedIndex + 1) % visibleOpts.length;
+const baseIdx = focusedOptionIdx >= 0 ? focusedOptionIdx : focusedIndex;
+focusedIndex = (baseIdx + 1) % visibleOpts.length;
+focusedValue = visibleOpts[focusedIndex]?.value ?? null;
 renderMenuOptions();
-optionsListEl.children[focusedIndex]?.scrollIntoView?.({ block: 'nearest' });
+const nextEl = optionsListEl.children[focusedIndex];
+nextEl?.scrollIntoView?.({ block: 'nearest' });
+if (focusedOptionIdx >= 0) nextEl?.focus?.();
 }
 } else if (e.key === 'ArrowUp') {
 if (!visibleOpts.length && isOpen) return;
@@ -9944,11 +10366,16 @@ e.preventDefault();
 if (!isOpen) {
 toggleOpen(true);
 } else if (visibleOpts.length > 0) {
-focusedIndex = (focusedIndex - 1 + visibleOpts.length) % visibleOpts.length;
+const baseIdx = focusedOptionIdx >= 0 ? focusedOptionIdx : focusedIndex;
+focusedIndex = (baseIdx - 1 + visibleOpts.length) % visibleOpts.length;
+focusedValue = visibleOpts[focusedIndex]?.value ?? null;
 renderMenuOptions();
-optionsListEl.children[focusedIndex]?.scrollIntoView?.({ block: 'nearest' });
+const nextEl = optionsListEl.children[focusedIndex];
+nextEl?.scrollIntoView?.({ block: 'nearest' });
+if (focusedOptionIdx >= 0) nextEl?.focus?.();
 }
 } else if (
+(fromTrigger || fromSearchInput) &&
 (e.key === 'Enter' || (!fromSearchInput && e.key === ' ' && isOpen && getProps().multiple)) &&
 isOpen
 ) {
@@ -9961,8 +10388,11 @@ e.preventDefault();
 if (fromSearchInput && searchQuery) {
 clearSearchQuery(true);
 } else {
+const fromInsideMenu = Boolean(
+e?.target && typeof menuEl.contains === 'function' && menuEl.contains(e.target)
+);
 toggleOpen(false);
-if (fromSearchInput && typeof triggerBtn.focus === 'function') {
+if ((fromSearchInput || fromInsideMenu) && typeof triggerBtn.focus === 'function') {
 triggerBtn.focus();
 }
 }
@@ -9972,9 +10402,7 @@ function renderMenuOptions() {
 const { options = [], multiple = false, searchPlaceholder } = getProps();
 const showSearch = isSearchActiveForOptions(options);
 const visibleOpts = getVisibleOptions();
-if (focusedIndex >= visibleOpts.length) {
-focusedIndex = visibleOpts.length > 0 ? 0 : -1;
-}
+syncFocusedIndex(visibleOpts);
 patchAttr(searchWrap, 'hidden', !showSearch);
 patchClasses(menuEl, { 'has-search': showSearch });
 if (showSearch) {
@@ -10061,6 +10489,8 @@ allValue = '',
 multiUnit = isEnglishLocale() ? 'items' : '项',
 } = getProps();
 patchClasses(rootEl, { 'is-multi': Boolean(multiple) });
+syncPortalSlotClasses();
+patchSvgIcon(chevronIcon, getChevronIconName(isOpen));
 patchAttr(leadIcon, 'hidden', !icon);
 if (icon) {
 patchSvgIcon(leadIcon, icon);
@@ -10106,18 +10536,24 @@ positionMenu();
 }
 }
 const handleDocClick = (e) => {
-if (isOpen && !isEventInside(e, rootEl)) {
+if (isOpen && !isEventInside(e, rootEl) && !isEventInside(e, menuEl)) {
 toggleOpen(false);
 }
 };
 if (typeof document !== 'undefined' && document.addEventListener) {
 document.addEventListener('click', handleDocClick, true);
 onCleanup(() => {
+activeOpenSelectInstances.delete(selectInstanceEntry);
+unmountMenuFromPortal();
 setRepositionListeners(false);
 document.removeEventListener('click', handleDocClick, true);
 });
 } else {
-onCleanup(() => setRepositionListeners(false));
+onCleanup(() => {
+activeOpenSelectInstances.delete(selectInstanceEntry);
+unmountMenuFromPortal();
+setRepositionListeners(false);
+});
 }
 syncTriggerAndMenu();
 return {
@@ -10808,17 +11244,52 @@ patchClasses(rootEl, { 'has-glider': false });
 patchClasses(gliderEl, { 'is-ready': false });
 return;
 }
-const w = Number(activeBtnEl.offsetWidth || 0);
-const h = Number(activeBtnEl.offsetHeight || 0);
-if (!(w > 0 && h > 0)) {
+const layoutW = Number(activeBtnEl.offsetWidth || 0);
+const layoutH = Number(activeBtnEl.offsetHeight || 0);
+if (!(layoutW > 0 && layoutH > 0)) {
 cancelReadyRaf();
 hasMeasuredVisible = false;
 patchClasses(rootEl, { 'has-glider': false });
 patchClasses(gliderEl, { 'is-ready': false });
 return;
 }
-const x = Number(activeBtnEl.offsetLeft || 0);
-const y = Number(activeBtnEl.offsetTop || 0);
+const rawRootRect = rootEl.getBoundingClientRect?.();
+const rawBtnRect = activeBtnEl.getBoundingClientRect?.();
+const btnRect = readUntransformedAnchorRect(activeBtnEl, rawBtnRect) || rawBtnRect;
+const hasSubpixelRects =
+Number(rootEl.offsetWidth || 0) > 0 &&
+Boolean(rawRootRect) &&
+Boolean(btnRect) &&
+Number(rawRootRect.width) > 0 &&
+Number(btnRect.width) > 0 &&
+Number(btnRect.height) > 0;
+const cssZoom = hasSubpixelRects ? readElementCssZoom(rootEl) : 1;
+const axisScaleX = hasSubpixelRects ? readElementAxisScale(rootEl, 'x', null, rawRootRect) : 1;
+const axisScaleY = hasSubpixelRects ? readElementAxisScale(rootEl, 'y', null, rawRootRect) : 1;
+const scaleX = Math.abs(axisScaleX - cssZoom) > 0.03 ? axisScaleX : cssZoom;
+const scaleY = Math.abs(axisScaleY - cssZoom) > 0.03 ? axisScaleY : cssZoom;
+const w = hasSubpixelRects
+? Math.round((Number(btnRect.width) / scaleX) * 100) / 100
+: layoutW;
+const h = hasSubpixelRects
+? Math.round((Number(btnRect.height) / scaleY) * 100) / 100
+: layoutH;
+const x = hasSubpixelRects
+? Math.round(
+((Number(btnRect.left) - Number(rawRootRect.left)) / scaleX -
+Number(rootEl.clientLeft || 0) +
+Number(rootEl.scrollLeft || 0)) *
+100
+) / 100
+: Number(activeBtnEl.offsetLeft || 0);
+const y = hasSubpixelRects
+? Math.round(
+((Number(btnRect.top) - Number(rawRootRect.top)) / scaleY -
+Number(rootEl.clientTop || 0) +
+Number(rootEl.scrollTop || 0)) *
+100
+) / 100
+: Number(activeBtnEl.offsetTop || 0);
 patchStyleVar(gliderEl, '--glider-x', `${x}px`);
 patchStyleVar(gliderEl, '--glider-y', `${y}px`);
 patchStyleVar(gliderEl, '--glider-w', `${w}px`);
@@ -24012,6 +24483,7 @@ void persistQuickPatch({ fontScale: nextScale });
 const stepModelSelect = CustomSelect({
 modelValue: draftModelDisplayMode,
 icon: 'table',
+chevronStyle: 'dual',
 options: getStepModelDisplayOptions(),
 onUpdateModelValue: (val) => {
 const nextMode = normalizeClientModelDisplayMode(val);
@@ -24026,6 +24498,7 @@ showUpstreamModel: nextMode !== 'short',
 const windowMountSelect = CustomSelect({
 modelValue: draftWindowMountMode,
 icon: 'dock',
+chevronStyle: 'dual',
 options: getMountModeOptions(),
 onUpdateModelValue: (val) => {
 const nextMode = normalizeClientWindowMountMode(val);
@@ -24501,11 +24974,18 @@ return { SettingsView };
 
 // --- src/App.js ---
 const { App } = (() => {
-function getAppViewShortcutMap(includeTeam) {
-return includeTeam
+const APP_VIEW_SHORTCUT_MAP = new Proxy(
+{},
+{
+get(_target, key) {
+const includeTeam = Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound);
+const map = includeTeam
 ? { 1: 'overview', 2: 'consumption', 3: 'team', 4: 'settings' }
 : { 1: 'overview', 2: 'consumption', 3: 'settings' };
+return map[String(key)];
+},
 }
+);
 function isEditableKeyTarget(e) {
 const path = typeof e?.composedPath === 'function' ? e.composedPath() : null;
 const target = (Array.isArray(path) && path[0]) || e?.target;
@@ -24691,19 +25171,11 @@ patchClasses(toastEl, {
 patchAttr(toastEl, 'hidden', false);
 scheduleToastAutoClose(toast.id, toast.durationMs);
 }
-const shellEl = h(
-'main',
-{
-className: 'app-shell',
-tabIndex: -1,
-onKeydown: (e) => {
+const handleShellShortcutKeydown = (e) => {
 if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
 if (isEditableKeyTarget(e)) return;
 const key = String(e.key || '');
-const shortcutMap = getAppViewShortcutMap(
-Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound)
-);
-const mappedView = shortcutMap[key];
+const mappedView = APP_VIEW_SHORTCUT_MAP[key];
 if (mappedView) {
 e.preventDefault();
 if (uiStore.getState().activeView !== mappedView) {
@@ -24720,7 +25192,13 @@ if (key === '/') {
 e.preventDefault();
 sessionHeader.refs?.convSelect?.openAndFocusSearch?.();
 }
-},
+};
+const shellEl = h(
+'main',
+{
+className: 'app-shell',
+tabIndex: -1,
+onKeydown: handleShellShortcutKeydown,
 },
 [
 h('div', { className: 'top-deck' }, [sessionHeader.el, topPillNav.el]),
@@ -24729,6 +25207,7 @@ stageEl,
 toastEl,
 ]
 );
+shellEl.__handleShortcutKeydown = handleShellShortcutKeydown;
 function syncNavTabs() {
 const isTeamBound = Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound);
 topPillNav.setProps({
@@ -26064,7 +26543,7 @@ return { FLOATING_PANEL_STORAGE_KEY, createFloatingPanelController };
 })();
 
 // --- src/components/layout/WindowOverlayShell.js ---
-const { readUntransformedAnchorRect, measureNaturalStepTableWidth, mountWindowOverlay } = (() => {
+const { measureNaturalStepTableWidth, mountWindowOverlay } = (() => {
 const FLOATING_CARD_WIDTH = 522;
 const POPOVER_BASE_WIDTH = 540;
 const POPOVER_MAX_AUTO_WIDTH = 960;
@@ -26078,78 +26557,6 @@ top: Number(rect.top || 0) / zoom,
 bottom: Number(rect.bottom || 0) / zoom,
 width: Number(rect.width || 0) / zoom,
 height: Number(rect.height || 0) / zoom,
-};
-}
-
-function readOwnTransformScale(el) {
-if (!el) return null;
-const view = el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
-const getStyle =
-typeof view?.getComputedStyle === 'function'
-? view.getComputedStyle.bind(view)
-: typeof globalThis.getComputedStyle === 'function'
-? globalThis.getComputedStyle.bind(globalThis)
-: null;
-if (!getStyle) return null;
-let transform = '';
-try {
-transform = String(getStyle(el)?.transform || '').trim();
-} catch {
-return null;
-}
-if (!transform || transform === 'none') return null;
-const m2d = transform.match(/^matrix\(\s*([^)]+)\)$/);
-if (m2d) {
-const parts = m2d[1].split(',').map((s) => Number.parseFloat(s.trim()));
-if (parts.length === 6 && parts.every(Number.isFinite)) {
-const [a, b, c, d] = parts;
-if (Math.abs(b) > 1e-4 || Math.abs(c) > 1e-4) return null;
-const scaleX = Math.abs(a);
-const scaleY = Math.abs(d);
-if (scaleX > 0.1 && scaleY > 0.1 && (Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001)) {
-return { scaleX, scaleY };
-}
-}
-return null;
-}
-const m3d = transform.match(/^matrix3d\(\s*([^)]+)\)$/);
-if (m3d) {
-const parts = m3d[1].split(',').map((s) => Number.parseFloat(s.trim()));
-if (parts.length === 16 && parts.every(Number.isFinite)) {
-const [m11, m12, m13, , m21, m22, m23] = parts;
-if (Math.abs(m12) > 1e-4 || Math.abs(m13) > 1e-4 || Math.abs(m21) > 1e-4 || Math.abs(m23) > 1e-4) {
-return null;
-}
-const scaleX = Math.abs(m11);
-const scaleY = Math.abs(m22);
-if (scaleX > 0.1 && scaleY > 0.1 && (Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001)) {
-return { scaleX, scaleY };
-}
-}
-}
-return null;
-}
-
-function readUntransformedAnchorRect(el, rawRect = null) {
-const rect = rawRect || el?.getBoundingClientRect?.();
-if (!rect) return null;
-if (!(rect.width > 0 && rect.height > 0)) {
-return rect;
-}
-const ownScale = readOwnTransformScale(el);
-if (!ownScale) return rect;
-const fullW = Number(rect.width) / ownScale.scaleX;
-const fullH = Number(rect.height) / ownScale.scaleY;
-if (!(fullW > 0 && fullH > 0)) return rect;
-const cx = (Number(rect.left || 0) + Number(rect.right || 0)) / 2;
-const cy = (Number(rect.top || 0) + Number(rect.bottom || 0)) / 2;
-return {
-left: cx - fullW / 2,
-right: cx + fullW / 2,
-top: cy - fullH / 2,
-bottom: cy + fullH / 2,
-width: fullW,
-height: fullH,
 };
 }
 
@@ -26720,6 +27127,46 @@ hidden: true,
 },
 []
 );
+const selectPortalLayerEl = h('div', {
+className: 'wm-select-portal-layer',
+onKeydown: (e) => {
+if (!popoverOpen || e?.defaultPrevented) return;
+appInstance?.el?.__handleShortcutKeydown?.(e);
+},
+});
+const openPortaledSelects = new Set();
+selectPortalLayerEl.__registerPortaledSelect = (entry) => {
+if (!entry) return;
+for (const existing of [...openPortaledSelects]) {
+if (existing === entry) continue;
+openPortaledSelects.delete(existing);
+try {
+existing.close?.();
+} catch {
+}
+}
+openPortaledSelects.add(entry);
+};
+selectPortalLayerEl.__unregisterPortaledSelect = (entry) => {
+openPortaledSelects.delete(entry);
+};
+function closeAllPortaledSelects() {
+for (const entry of [...openPortaledSelects]) {
+try {
+entry.close?.();
+} catch {
+}
+}
+openPortaledSelects.clear();
+}
+function repositionAllPortaledSelects() {
+for (const entry of [...openPortaledSelects]) {
+try {
+entry.reposition?.();
+} catch {
+}
+}
+}
 function primePanelDetails(event) {
 if (!pollingStarted || disposed || popoverOpen || event.button !== 0 ||
 telemetryStore.getState().telemetry?.scope !== 'capsule') return;
@@ -26845,6 +27292,7 @@ floating?.controller.applyExternalState(settings.floatingPanelState);
 }
 function syncFloatingMode(active) {
 if (active === Boolean(floating)) return;
+closeAllPortaledSelects();
 if (!active) {
 floating.controller.dispose();
 for (const node of floating.nodes) node.remove();
@@ -26956,6 +27404,11 @@ if (opening) requestPanelDetails();
 if (popoverOpen) ensureAppMounted();
 patchAttr(popoverEl, 'hidden', collapsed);
 patchAttr(pill, 'hidden', !collapsed);
+if (collapsed) {
+closeAllPortaledSelects();
+} else {
+repositionAllPortaledSelects();
+}
 patchClasses(popoverEl, { 'is-locked': locked });
 patchClasses(pill, { 'is-locked': locked });
 updateFloatingLock(locked);
@@ -27008,7 +27461,7 @@ isModernUi && resolveSettingsUiTheme(settings) === 'liquid_glass'
 ? 'liquid-glass'
 : 'default';
 const colorScheme = portalHost.getAttribute?.('data-color-scheme') || 'light';
-for (const el of [popoverEl, hoverTipEl, multiPanelEl]) {
+for (const el of [popoverEl, hoverTipEl, multiPanelEl, selectPortalLayerEl]) {
 if (el.getAttribute?.('data-font-scale') !== scaleKey) {
 el.setAttribute?.('data-font-scale', scaleKey);
 }
@@ -27040,6 +27493,7 @@ let lastPortalFontScaleKey = normalizeClientFontScale(initialSettings?.fontScale
 portalShadow.appendChild(multiPanelEl);
 portalShadow.appendChild(hoverTipEl);
 portalShadow.appendChild(popoverEl);
+portalShadow.appendChild(selectPortalLayerEl);
 syncPortalAppearance(initialSettings);
 (document.body || document.documentElement).appendChild(portalHost);
 let patchedActionToolbar = null;
@@ -27619,6 +28073,7 @@ isDockComposer,
 portalZoom,
 });
 lastObservedPopoverH = Number(popoverEl.offsetHeight || 0);
+repositionAllPortaledSelects();
 }
 if (tooltipOpen && !popoverOpen && !multiOpen) {
 applyAnchoredOverlayLayout(hoverTipEl, {
@@ -27941,6 +28396,9 @@ setMultiOpen(false);
 }
 if (popoverOpen === targetOpen) return;
 popoverOpen = targetOpen;
+if (!popoverOpen) {
+closeAllPortaledSelects();
+}
 if (popoverOpen) {
 requestPanelDetails();
 ensureAppMounted();
@@ -28266,7 +28724,12 @@ refreshAll: resuming,
 }
 const onDocMouseDown = (e) => {
 if (floating) return;
-if (popoverOpen && !isEventInside(e, popoverEl) && !isEventInside(e, capsuleHost)) {
+if (
+popoverOpen &&
+!isEventInside(e, popoverEl) &&
+!isEventInside(e, selectPortalLayerEl) &&
+!isEventInside(e, capsuleHost)
+) {
 setPopoverOpen(false);
 }
 if (multiOpen && !isEventInside(e, multiPanelEl) && !isEventInside(e, capsuleHost)) {
@@ -28681,6 +29144,9 @@ try {
 hoverWidgetHost.destroy();
 } catch {}
 try {
+closeAllPortaledSelects();
+} catch {}
+try {
 appInstance?.destroy?.();
 } catch {}
 try {
@@ -28697,7 +29163,7 @@ delete window[WINDOW_OVERLAY_KEY];
 window[WINDOW_OVERLAY_KEY] = handle;
 return handle;
 }
-return { readUntransformedAnchorRect, measureNaturalStepTableWidth, mountWindowOverlay };
+return { measureNaturalStepTableWidth, mountWindowOverlay };
 })();
 
 // --- src/main.js ---

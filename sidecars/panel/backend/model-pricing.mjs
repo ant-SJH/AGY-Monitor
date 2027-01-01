@@ -10,6 +10,7 @@
 
 import {
   getCanonicalBaseModelLabel,
+  hasConcreteEffortKeySuffix,
   hasExplicitEffortKeySuffix,
   normalizeGeminiElementLabel,
   normalizeGeminiElementShortName,
@@ -109,8 +110,8 @@ export function isNeonModelIdentifier(...parts) {
     return false;
   }
   if (
-    /\b(?:hydrogen|helium)\b|MODEL_PLACEHOLDER_M(?:669|52[5678])\b/i.test(text) &&
-    !/\bneon\b|MODEL_PLACEHOLDER_M53[57]\b/i.test(text)
+    /\b(?:hydrogen|helium)\b|MODEL_PLACEHOLDER_M(?:669|52[5678]|530|55[79]|562)\b/i.test(text) &&
+    !/\bneon\b|MODEL_PLACEHOLDER_M53[257]\b/i.test(text)
   ) {
     return false;
   }
@@ -118,7 +119,7 @@ export function isNeonModelIdentifier(...parts) {
   if (explicitVariant && explicitVariant !== 'neon') {
     return false;
   }
-  return /\bneon\b|gemini-(?:4-)?neon|MODEL_PLACEHOLDER_M53[57]\b/i.test(text);
+  return /\bneon\b|gemini-(?:4-)?neon|MODEL_PLACEHOLDER_M53[257]\b/i.test(text);
 }
 
 /**
@@ -141,7 +142,7 @@ export function isArgonModelIdentifier(...parts) {
     return false;
   }
   if (
-    /\b(?:hydrogen|helium)\b|MODEL_PLACEHOLDER_M(?:669|52[5678])\b/i.test(text) &&
+    /\b(?:hydrogen|helium)\b|MODEL_PLACEHOLDER_M(?:669|52[5678]|530|55[79]|562)\b/i.test(text) &&
     !/\bargon\b|MODEL_PLACEHOLDER_M(?:41[789]|681)\b/i.test(text)
   ) {
     return false;
@@ -254,9 +255,9 @@ export function isCarbonModelIdentifier(...parts) {
     return true;
   }
   if (
-    /\bhydrogen\b|\bgemini-flash-worker-agy\b|MODEL_PLACEHOLDER_M(?:669|52[5678])\b/i.test(text) ||
-    /\bhelium\b|gemini-(?:4-)?helium/i.test(text) ||
-    /\bneon\b|gemini-(?:4-)?neon|MODEL_PLACEHOLDER_M53[57]\b/i.test(text) ||
+    /\bhydrogen\b|\bgemini-flash-worker-agy\b|MODEL_PLACEHOLDER_M(?:669|52[5678]|530)\b/i.test(text) ||
+    /\bhelium\b|gemini-(?:4-)?helium|MODEL_PLACEHOLDER_M(?:55[79]|562)\b/i.test(text) ||
+    /\bneon\b|gemini-(?:4-)?neon|MODEL_PLACEHOLDER_M53[257]\b/i.test(text) ||
     /\bargon\b|MODEL_PLACEHOLDER_M(?:41[789]|681)\b/i.test(text) ||
     /\b(?:claude|anthropic|opus|sonnet|haiku|fable|mythos|gpt|openai)\b/i.test(text) ||
     /\bOrchestrator\s+Worker\b|-worker-agy\b/i.test(text)
@@ -291,8 +292,82 @@ const SLUG_TIER_LABELS = {
   low: 'Low',
   minimal: 'Minimal',
   'extra-low': 'Extra Low',
+  xlow: 'Extra Low',
   tiered: 'Tiered',
 };
+
+function hasCatalogTieredEffortEntry(baseSlug = '', effortToken = '') {
+  const b = String(baseSlug || '').trim().toLowerCase();
+  const rawEff = String(effortToken || '').trim().toLowerCase();
+  if (!b || !rawEff) return false;
+  const effortSuffixes =
+    rawEff === 'extra-high' || rawEff === 'extra'
+      ? ['xhigh']
+      : rawEff === 'xlow' || rawEff === 'extra-low'
+        ? ['extra-low', 'xlow']
+        : [rawEff];
+  for (const base of [b, b.replace(/\./g, '-')]) {
+    const tieredEntry = MODEL_PRICING[`${base}-tiered`];
+    if (!tieredEntry) continue;
+    const tieredShortBase = stripShortEffortSuffix(
+      normalizeGeminiElementShortName(tieredEntry.short)
+    );
+    for (const eff of effortSuffixes) {
+      const effortEntry = MODEL_PRICING[`${base}-${eff}`];
+      if (
+        effortEntry &&
+        effortEntry.family === tieredEntry.family &&
+        stripShortEffortSuffix(normalizeGeminiElementShortName(effortEntry.short)) === tieredShortBase
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function hasSamePricingRates(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (
+    a.input !== b.input ||
+    a.cache !== b.cache ||
+    a.output !== b.output ||
+    (a.imageOutput ?? null) !== (b.imageOutput ?? null)
+  ) {
+    return false;
+  }
+  const lcA = a.longContext || null;
+  const lcB = b.longContext || null;
+  if (Boolean(lcA) !== Boolean(lcB)) return false;
+  if (
+    lcA &&
+    lcB &&
+    (lcA.threshold !== lcB.threshold ||
+      lcA.input !== lcB.input ||
+      lcA.cache !== lcB.cache ||
+      lcA.output !== lcB.output ||
+      (lcA.imageOutput ?? null) !== (lcB.imageOutput ?? null))
+  ) {
+    return false;
+  }
+  const phA = Array.isArray(a.phases) ? a.phases : [];
+  const phB = Array.isArray(b.phases) ? b.phases : [];
+  if (phA.length !== phB.length) return false;
+  for (let i = 0; i < phA.length; i++) {
+    if (
+      phA[i].from !== phB[i].from ||
+      phA[i].until !== phB[i].until ||
+      phA[i].input !== phB[i].input ||
+      phA[i].cache !== phB[i].cache ||
+      phA[i].output !== phB[i].output ||
+      (phA[i].imageOutput ?? null) !== (phB[i].imageOutput ?? null)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /**
  * 将严格匹配的 `gemini-3.1-pro`、`gemini-3.5-flash-lite`、`gemini-4-carbon` 或已知内部路由别名转为人类可读标签。
@@ -328,14 +403,18 @@ export function formatGenericModelSlug(slug = '') {
     return `Gemini ${ver} ${tier}${lite} Image${prev}`;
   }
   const m = s.match(
-    /^gemini-(\d+(?:\.\d+)?)-(pro|flash|argon|carbon|neon|hydrogen|helium|helix)(?:-(lite))?(?:-(max|xhigh|extra-high|extra|high|medium|low|minimal|extra-low|tiered|preview))?$/i
+    /^gemini-(\d+(?:\.\d+)?)-(pro|flash|argon|carbon|neon|hydrogen|helium|helix)(?:-(lite))?(?:(-tiered)?-(max|xhigh|extra-high|extra|high|medium|low|minimal|extra-low|xlow)|-(tiered|preview))?$/i
   );
   if (m) {
     const ver = m[1];
     const tierLower = m[2].toLowerCase();
+    const litePart = m[3] ? '-lite' : '';
+    if (m[4] && !hasCatalogTieredEffortEntry(`gemini-${ver}-${tierLower}${litePart}`, m[5])) {
+      return '';
+    }
     const tier = tierLower.charAt(0).toUpperCase() + tierLower.slice(1);
     const lite = m[3] ? ' Lite' : '';
-    const suffixKey = m[4] ? m[4].toLowerCase() : '';
+    const suffixKey = (m[5] || m[6] || '').toLowerCase();
     const tierSuffix = SLUG_TIER_LABELS[suffixKey] ? ` (${SLUG_TIER_LABELS[suffixKey]})` : '';
     const isElementCodename =
       tierLower === 'argon' ||
@@ -350,12 +429,15 @@ export function formatGenericModelSlug(slug = '') {
     return `Gemini ${ver} ${tier}${lite}${tierSuffix}`;
   }
   const codenameMatch = s.match(
-    /^gemini-(argon|carbon|neon|hydrogen|helium|helix)(?:-(max|xhigh|extra-high|extra|high|medium|low|minimal|extra-low|tiered|preview))?$/i
+    /^gemini-(argon|carbon|neon|hydrogen|helium|helix)(?:(-tiered)?-(max|xhigh|extra-high|extra|high|medium|low|minimal|extra-low|xlow)|-(tiered|preview))?$/i
   );
   if (codenameMatch) {
-    const codename =
-      codenameMatch[1].charAt(0).toUpperCase() + codenameMatch[1].slice(1).toLowerCase();
-    const suffixKey = codenameMatch[2] ? codenameMatch[2].toLowerCase() : '';
+    const codenameLower = codenameMatch[1].toLowerCase();
+    if (codenameMatch[2] && !hasCatalogTieredEffortEntry(`gemini-${codenameLower}`, codenameMatch[3])) {
+      return '';
+    }
+    const codename = codenameLower.charAt(0).toUpperCase() + codenameLower.slice(1);
+    const suffixKey = (codenameMatch[3] || codenameMatch[4] || '').toLowerCase();
     const tierSuffix = SLUG_TIER_LABELS[suffixKey] ? ` (${SLUG_TIER_LABELS[suffixKey]})` : '';
     return `Gemini ${codename}${tierSuffix}`;
   }
@@ -501,6 +583,16 @@ function resolveModelCatalogEntry(
       : null;
   const staticPh = PLACEHOLDER_MAP[rawModelKey] || null;
 
+  const isSameBaseModelEntry = (a, b) =>
+    Boolean(a && b) &&
+    a.family === b.family &&
+    stripShortEffortSuffix(normalizeGeminiElementShortName(a.short)) ===
+      stripShortEffortSuffix(normalizeGeminiElementShortName(b.short));
+
+  const TIERED_EFFORT_SLUG_RE =
+    /^(.+?)-tiered-(max|xhigh|extra-high|extra|high|medium|low|minimal|extra-low|xlow)$/i;
+  const NEON_S_ALIAS_RE = /^gemini-(?:4-)?neon-s$/i;
+
   const lookupCatalogSlug = (candidate) => {
     const s = String(candidate || '').trim();
     if (!s) return null;
@@ -512,6 +604,29 @@ function resolveModelCatalogEntry(
     for (const cand of [s, sLower, aliasKey, aliasLower, dashed, aliasDashed]) {
       if (cand && MODEL_PRICING[cand]) {
         return { key: cand, entry: MODEL_PRICING[cand] };
+      }
+    }
+    const tieredMatch = sLower.match(TIERED_EFFORT_SLUG_RE);
+    if (tieredMatch) {
+      const rawBase = tieredMatch[1];
+      const rawEffort = tieredMatch[2];
+      const effortSuffixes =
+        rawEffort === 'extra-high' || rawEffort === 'extra'
+          ? ['xhigh']
+          : rawEffort === 'xlow' || rawEffort === 'extra-low'
+            ? ['extra-low', 'xlow']
+            : [rawEffort];
+      const baseCandidates = [rawBase, rawBase.replace(/\./g, '-')];
+      for (const base of baseCandidates) {
+        const tieredEntry = MODEL_PRICING[`${base}-tiered`];
+        if (!tieredEntry) continue;
+        for (const eff of effortSuffixes) {
+          const effortKey = `${base}-${eff}`;
+          const effortEntry = MODEL_PRICING[effortKey];
+          if (effortEntry && isSameBaseModelEntry(tieredEntry, effortEntry)) {
+            return { key: effortKey, entry: effortEntry };
+          }
+        }
       }
     }
     return null;
@@ -534,11 +649,6 @@ function resolveModelCatalogEntry(
       .replace(/^-+|-+$/g, '');
     return lookupCatalogSlug(tSlug) || lookupCatalogSlug(bSlug);
   };
-  const isSameBaseModelEntry = (a, b) =>
-    Boolean(a && b) &&
-    a.family === b.family &&
-    stripShortEffortSuffix(normalizeGeminiElementShortName(a.short)) ===
-      stripShortEffortSuffix(normalizeGeminiElementShortName(b.short));
   const isConcreteNonOpaqueApiSlug = (candidate) => {
     const s = String(candidate || '').trim();
     if (!s || /^(?:unknown|MODEL_)/i.test(s)) return false;
@@ -618,6 +728,13 @@ function resolveModelCatalogEntry(
       return Boolean(dynVar && staticVar && dynVar !== staticVar);
     }
     if (dynIsWorker || dynIsPlanner) return true;
+    if (
+      !dynLbl ||
+      dynLbl === rawModelKey ||
+      /^(?:MODEL_PLACEHOLDER_|unknown$|模型未知$)/i.test(dynLbl)
+    ) {
+      return false;
+    }
     const staticMatch = lookupCatalogSlug(staticId);
     const dynMatch = lookupCatalogFromLabel(dynLbl);
     if (staticMatch && dynMatch) {
@@ -634,14 +751,29 @@ function resolveModelCatalogEntry(
       ) {
         return true;
       }
+    } else if (staticMatch && !dynMatch && !/^gemini\s+(?:flash|pro)$/i.test(dynLbl)) {
+      const dynBase = getBaseModelLabel(normalizeGeminiElementLabel(dynLbl) || dynLbl).toLowerCase();
+      const staticBase = getBaseModelLabel(staticLbl).toLowerCase();
+      if (dynBase && staticBase && dynBase !== staticBase) {
+        return true;
+      }
     }
     return false;
   })();
+  const dynValidLabel =
+    dynEntry?.label &&
+    String(dynEntry.label).trim() !== rawModelKey &&
+    !/^MODEL_PLACEHOLDER_/i.test(String(dynEntry.label).trim())
+      ? String(dynEntry.label).trim()
+      : '';
+  const isStaticOnlyPlaceholder = Boolean(
+    !dynValidModelId && !dynValidLabel && staticPh && /^MODEL_PLACEHOLDER_/i.test(rawModelKey)
+  );
   const mergedModelId =
     dynValidModelId ||
     (!dynLabelConflictsWithStatic ? staticPh?.modelId || '' : '') ||
     (!dynLabelConflictsWithStatic ? dynEntry?.modelId || '' : '');
-  const mergedLabel = dynEntry?.label || staticPh?.label || '';
+  const mergedLabel = dynValidLabel || staticPh?.label || '';
 
   const cleanResponseModel =
     responseModel && responseModel !== 'unknown' ? String(responseModel).trim() : '';
@@ -665,13 +797,61 @@ function resolveModelCatalogEntry(
       !isExplicitWorkerResp &&
       !isExplicitVariantOrchResp
   );
+  const hasIndependentNeonCorroboration = (aliasSlug, ...parts) => {
+    const aliasLower = String(aliasSlug || '').trim().toLowerCase();
+    const filtered = parts.filter((part) => {
+      const s = String(part || '').trim();
+      if (!s) return false;
+      if (s.toLowerCase() === aliasLower || NEON_S_ALIAS_RE.test(s)) return false;
+      return true;
+    });
+    return filtered.length > 0 && isNeonModelIdentifier(...filtered);
+  };
   const isConcreteNonOrchResp = isConcreteNonOpaqueApiSlug(cleanResponseModel);
-  const concreteRespMatch = isConcreteNonOrchResp ? lookupCatalogSlug(cleanResponseModel) : null;
+  const exactConcreteRespMatch = isConcreteNonOrchResp ? lookupCatalogSlug(cleanResponseModel) : null;
+  const neonSCorroboratedForResp = Boolean(
+    isConcreteNonOrchResp &&
+      !exactConcreteRespMatch &&
+      NEON_S_ALIAS_RE.test(cleanResponseModel) &&
+      hasIndependentNeonCorroboration(
+        cleanResponseModel,
+        rawModelKey,
+        mergedModelId,
+        mergedLabel,
+        modelDisplayName
+      )
+  );
+  const neonBaseCatalogForAlias = neonSCorroboratedForResp
+    ? lookupCatalogSlug('gemini-4-neon') || lookupCatalogSlug('gemini-neon')
+    : null;
+  const concreteRespMatch =
+    exactConcreteRespMatch ||
+    (neonBaseCatalogForAlias
+      ? { key: neonBaseCatalogForAlias.key, entry: neonBaseCatalogForAlias.entry, isEstimatedAlias: true }
+      : null);
   const concreteRespBaseShort = concreteRespMatch
     ? stripShortEffortSuffix(normalizeGeminiElementShortName(concreteRespMatch.entry.short))
     : '';
   const isConcreteNonOrchKey = isConcreteNonOpaqueApiSlug(rawModelKey);
-  const concreteKeyMatch = isConcreteNonOrchKey ? lookupCatalogSlug(rawModelKey) : null;
+  const exactConcreteKeyMatch = isConcreteNonOrchKey ? lookupCatalogSlug(rawModelKey) : null;
+  const neonSCorroboratedForKey = Boolean(
+    isConcreteNonOrchKey &&
+      !exactConcreteKeyMatch &&
+      NEON_S_ALIAS_RE.test(rawModelKey) &&
+      hasIndependentNeonCorroboration(rawModelKey, mergedModelId, mergedLabel, modelDisplayName)
+  );
+  const neonBaseCatalogForKeyAlias = neonSCorroboratedForKey
+    ? lookupCatalogSlug('gemini-4-neon') || lookupCatalogSlug('gemini-neon')
+    : null;
+  const concreteKeyMatch =
+    exactConcreteKeyMatch ||
+    (neonBaseCatalogForKeyAlias
+      ? {
+          key: neonBaseCatalogForKeyAlias.key,
+          entry: neonBaseCatalogForKeyAlias.entry,
+          isEstimatedAlias: true,
+        }
+      : null);
   const concreteKeyBaseShort = concreteKeyMatch
     ? stripShortEffortSuffix(normalizeGeminiElementShortName(concreteKeyMatch.entry.short))
     : '';
@@ -688,12 +868,16 @@ function resolveModelCatalogEntry(
     /^gemini-pro-orchestrator$/i.test(String(candidate || '').trim());
   const rawKeyConflictsWithConcreteResp = Boolean(
     isConcreteNonOrchResp &&
-      (isExplicitWorkerKey ||
+      (((isExplicitWorkerKey ||
         Boolean(keyOrchRouteVariant) ||
         isBareOpaqueOrchestratorSlug(rawModelKey)) &&
-      (!concreteRespMatch ||
-        !keyOrchRouteVariant ||
-        concreteRespBaseShort !== keyOrchRouteVariant)
+        (!concreteRespMatch ||
+          !keyOrchRouteVariant ||
+          concreteRespBaseShort !== keyOrchRouteVariant)) ||
+        (isConcreteNonOrchKey &&
+          (!concreteRespMatch ||
+            (concreteKeyMatch &&
+              !isSameBaseModelEntry(concreteKeyMatch.entry, concreteRespMatch.entry)))))
   );
   const keyConflictsWithNonWorkerResp = Boolean(
     isExplicitWorkerKey && (isConcreteNonOrchResp || isExplicitVariantOrchResp)
@@ -806,6 +990,55 @@ function resolveModelCatalogEntry(
         !mergedPlannerVariant ||
         concreteRespBaseShort !== mergedPlannerVariant)
   );
+  const mergedNonOrchCatalogMatch =
+    !mergedIsWorkerSlot && !mergedIsPlannerOrchSlot && mergedModelId
+      ? lookupCatalogSlug(mergedModelId)
+      : null;
+  const mergedNonOrchUncataloguedConcrete = Boolean(
+    !mergedIsWorkerSlot &&
+      !mergedIsPlannerOrchSlot &&
+      mergedModelId &&
+      isConcreteNonOpaqueApiSlug(mergedModelId) &&
+      !mergedNonOrchCatalogMatch
+  );
+  const mergedConflictsWithNonOrchConcreteResp = Boolean(
+    isConcreteNonOrchResp &&
+      !mergedIsWorkerSlot &&
+      !mergedIsPlannerOrchSlot &&
+      (mergedModelId || mergedLabel) &&
+      (!concreteRespMatch ||
+        (mergedNonOrchCatalogMatch &&
+          !isSameBaseModelEntry(mergedNonOrchCatalogMatch.entry, concreteRespMatch.entry)) ||
+        (mergedNonOrchUncataloguedConcrete &&
+          mergedModelId.toLowerCase() !== cleanResponseModel.toLowerCase() &&
+          !(NEON_S_ALIAS_RE.test(mergedModelId) && concreteRespBaseShort === 'neon')))
+  );
+  const cleanDisplayNameForStaticGuard = String(modelDisplayName || '').trim();
+  const hasConcreteDisplayForStaticGuard = Boolean(
+    isStaticOnlyPlaceholder &&
+      !isConcreteNonOrchResp &&
+      !isExplicitVariantOrchRoute &&
+      !mergedIsWorkerSlot &&
+      !mergedIsPlannerOrchSlot &&
+      cleanDisplayNameForStaticGuard &&
+      !/^(?:MODEL_PLACEHOLDER_|unknown$|模型未知$)/i.test(cleanDisplayNameForStaticGuard) &&
+      !isLeakedPlannerOrchDisplay &&
+      !isVagueGenericDisplay &&
+      !isNamedWorkerDisplay
+  );
+  const staticDisplayCatalogMatch = hasConcreteDisplayForStaticGuard
+    ? lookupCatalogFromLabel(cleanDisplayNameForStaticGuard)
+    : null;
+  const staticMergedConflictsWithDisplay = Boolean(
+    hasConcreteDisplayForStaticGuard &&
+      mergedNonOrchCatalogMatch &&
+      (staticDisplayCatalogMatch
+        ? !isSameBaseModelEntry(staticDisplayCatalogMatch.entry, mergedNonOrchCatalogMatch.entry)
+        : getBaseModelLabel(
+            normalizeGeminiElementLabel(cleanDisplayNameForStaticGuard) ||
+              cleanDisplayNameForStaticGuard
+          ).toLowerCase() !== getBaseModelLabel(mergedLabel).toLowerCase())
+  );
   const mergedConflictsWithExplicitOrchDisplay = Boolean(
     !isConcreteNonOrchResp &&
       !isExplicitVariantOrchRoute &&
@@ -819,6 +1052,8 @@ function resolveModelCatalogEntry(
     mergedConflictsWithWorkerDisplay ||
     mergedConflictsWithExplicitOrchResp ||
     mergedConflictsWithConcreteResp ||
+    mergedConflictsWithNonOrchConcreteResp ||
+    staticMergedConflictsWithDisplay ||
     mergedConflictsWithExplicitOrchDisplay
       ? ''
       : mergedModelId;
@@ -828,6 +1063,8 @@ function resolveModelCatalogEntry(
     mergedConflictsWithWorkerDisplay ||
     mergedConflictsWithExplicitOrchResp ||
     mergedConflictsWithConcreteResp ||
+    mergedConflictsWithNonOrchConcreteResp ||
+    staticMergedConflictsWithDisplay ||
     mergedConflictsWithExplicitOrchDisplay
       ? ''
       : mergedLabel;
@@ -921,7 +1158,7 @@ function resolveModelCatalogEntry(
     ? explicitWorkerSlug
     : isExplicitVariantOrchRoute
       ? effectiveMergedModelId || explicitOrchRouteSlug
-      : rawKeyConflictsWithConcreteResp
+      : rawKeyConflictsWithConcreteResp || mergedConflictsWithNonOrchConcreteResp
         ? effectiveMergedModelId || cleanResponseModel
         : effectiveMergedModelId ||
           (rawModelKey && rawModelKey !== 'unknown' ? rawModelKey : cleanResponseModel) ||
@@ -997,17 +1234,38 @@ function resolveModelCatalogEntry(
         null
       : null;
 
+  const modelIdEstimatedAliasMatch = (() => {
+    if (
+      !isConcreteNonOpaqueApiSlug(modelId) ||
+      lookupCatalogSlug(modelId) ||
+      !NEON_S_ALIAS_RE.test(modelId)
+    ) {
+      return null;
+    }
+    const corroborated =
+      modelId === rawModelKey
+        ? hasIndependentNeonCorroboration(modelId, mergedModelId, mergedLabel, modelDisplayName)
+        : hasIndependentNeonCorroboration(modelId, rawModelKey, mergedLabel, modelDisplayName);
+    if (!corroborated) return null;
+    const base = lookupCatalogSlug('gemini-4-neon') || lookupCatalogSlug('gemini-neon');
+    return base ? { key: base.key, entry: base.entry, isEstimatedAlias: true } : null;
+  })();
+
   const uncataloguedConcreteSlug =
     isConcreteNonOrchResp && !concreteRespMatch
       ? cleanResponseModel
       : isConcreteNonOrchKey && !concreteKeyMatch
         ? rawModelKey
-        : isConcreteNonOpaqueApiSlug(modelId) && !lookupCatalogSlug(modelId)
+        : isConcreteNonOpaqueApiSlug(modelId) &&
+            !lookupCatalogSlug(modelId) &&
+            !(modelId === rawModelKey && Boolean(concreteKeyMatch)) &&
+            !Boolean(modelIdEstimatedAliasMatch)
           ? modelId
           : '';
   const hasUncataloguedConcreteSlug = Boolean(uncataloguedConcreteSlug);
 
   let explicitPricing = null;
+  let usedEstimatedAliasPricing = false;
   if (explicitWorkerSlug) {
     explicitPricing =
       MODEL_PRICING[explicitWorkerSlug] || MODEL_PRICING[explicitWorkerSlug.toLowerCase()] || null;
@@ -1019,7 +1277,8 @@ function resolveModelCatalogEntry(
       /^MODEL_PLACEHOLDER_/i.test(derivedDisplay) ||
       mergedConflictsWithNonWorkerResp ||
       keyConflictsWithNonWorkerResp ||
-      rawKeyConflictsWithConcreteResp
+      rawKeyConflictsWithConcreteResp ||
+      mergedConflictsWithNonOrchConcreteResp
     ) {
       derivedDisplay = uncataloguedConcreteSlug;
       baseLabel = uncataloguedConcreteSlug;
@@ -1034,7 +1293,11 @@ function resolveModelCatalogEntry(
     const respDirectMatch = concreteRespMatch;
     const keyDirectMatch =
       lookupDirectKeyPricing(modelId) ||
-      (!rawKeyConflictsWithConcreteResp ? lookupDirectKeyPricing(rawModelKey) : null);
+      (!rawKeyConflictsWithConcreteResp ? lookupDirectKeyPricing(rawModelKey) : null) ||
+      modelIdEstimatedAliasMatch ||
+      (!rawKeyConflictsWithConcreteResp && concreteKeyMatch?.isEstimatedAlias
+        ? concreteKeyMatch
+        : null);
     const directMatch =
       keyDirectMatch ||
       (displayOrchestratorPricing &&
@@ -1046,30 +1309,64 @@ function resolveModelCatalogEntry(
     if (directMatch) {
       let chosenEntry = directMatch.entry;
       let chosenKey = directMatch.key;
+      usedEstimatedAliasPricing = Boolean(
+        respDirectMatch?.isEstimatedAlias ||
+          (directMatch === keyDirectMatch && keyDirectMatch?.isEstimatedAlias)
+      );
       if (!isExplicitOrchestratorDisplay && directMatch.key !== 'orchestrator-display') {
-        if (
+        const hasDistinctExactVariantPricing = (match) => {
+          if (!match || match.isEstimatedAlias || hasConcreteEffortKeySuffix(match.key)) {
+            return false;
+          }
+          const strippedBase = match.key.replace(
+            /-(?:[a-z]|trial|disabled|preview|tiered)$/i,
+            ''
+          );
+          const baseMatch =
+            strippedBase && strippedBase !== match.key ? lookupCatalogSlug(strippedBase) : null;
+          return Boolean(
+            baseMatch &&
+              isSameBaseModelEntry(baseMatch.entry, match.entry) &&
+              !hasSamePricingRates(baseMatch.entry, match.entry)
+          );
+        };
+        const exactRespHasDistinctVariantPricing =
+          hasDistinctExactVariantPricing(exactConcreteRespMatch);
+        const directMatchHasDistinctVariantPricing = hasDistinctExactVariantPricing(directMatch);
+        if (exactRespHasDistinctVariantPricing) {
+          chosenEntry = exactConcreteRespMatch.entry;
+          chosenKey = exactConcreteRespMatch.key;
+          usedEstimatedAliasPricing = false;
+        } else if (
           respDirectMatch &&
-          hasExplicitEffortKeySuffix(respDirectMatch.key) &&
+          hasConcreteEffortKeySuffix(respDirectMatch.key) &&
           isSameBaseModelEntry(respDirectMatch.entry, directMatch.entry)
         ) {
           chosenEntry = respDirectMatch.entry;
           chosenKey = respDirectMatch.key;
         } else if (
-          !hasExplicitEffortKeySuffix(directMatch.key) &&
+          !directMatchHasDistinctVariantPricing &&
           tieredDisplayMatch &&
-          isSameBaseModelEntry(tieredDisplayMatch.entry, directMatch.entry)
+          isSameBaseModelEntry(tieredDisplayMatch.entry, directMatch.entry) &&
+          (!hasConcreteEffortKeySuffix(directMatch.key) ||
+            (isStaticOnlyPlaceholder &&
+              hasConcreteEffortKeySuffix(tieredDisplayMatch.key) &&
+              (!respDirectMatch || !hasConcreteEffortKeySuffix(respDirectMatch.key))))
         ) {
           chosenEntry = tieredDisplayMatch.entry;
           chosenKey = tieredDisplayMatch.key;
         }
 
-        // 若响应或解析结果已确定显式档位，而展示名给出同模型的冲突档位（如 Low vs High），同步规范化展示名
+        // 若响应或解析结果已确定具体档位，而展示名给出同模型的冲突档位（如 Low vs High）、
+        // 仅标注 Tiered、或省略了档位，则同步规范化展示名
         if (
-          hasExplicitEffortKeySuffix(chosenKey) &&
-          tieredDisplayMatch &&
-          isSameBaseModelEntry(tieredDisplayMatch.entry, chosenEntry) &&
-          normalizeGeminiElementShortName(tieredDisplayMatch.entry.short) !==
-            normalizeGeminiElementShortName(chosenEntry.short)
+          hasConcreteEffortKeySuffix(chosenKey) &&
+          ((tieredDisplayMatch &&
+            isSameBaseModelEntry(tieredDisplayMatch.entry, chosenEntry) &&
+            (normalizeGeminiElementShortName(tieredDisplayMatch.entry.short) !==
+              normalizeGeminiElementShortName(chosenEntry.short) ||
+              !hasConcreteEffortKeySuffix(tieredDisplayMatch.key))) ||
+            !displayEffort)
         ) {
           const respFormatted = formatGenericModelSlug(chosenKey);
           if (respFormatted) {
@@ -1092,6 +1389,18 @@ function resolveModelCatalogEntry(
             baseLabel = getBaseModelLabel(derivedDisplay);
           }
         }
+      }
+      const estimatedAliasBaseEntry =
+        (respDirectMatch?.isEstimatedAlias && respDirectMatch.entry) ||
+        (keyDirectMatch?.isEstimatedAlias && keyDirectMatch.entry) ||
+        (modelIdEstimatedAliasMatch?.isEstimatedAlias && modelIdEstimatedAliasMatch.entry) ||
+        null;
+      if (
+        usedEstimatedAliasPricing &&
+        estimatedAliasBaseEntry &&
+        !hasSamePricingRates(estimatedAliasBaseEntry, chosenEntry)
+      ) {
+        chosenEntry = { ...estimatedAliasBaseEntry, short: chosenEntry.short };
       }
       explicitPricing = chosenEntry;
     } else {
@@ -1123,7 +1432,7 @@ function resolveModelCatalogEntry(
         shortName: normalizeGeminiElementShortName(explicitPricing.short),
         family: explicitPricing.family,
         pricing: explicitPricing,
-        isEstimatedPrice: false,
+        isEstimatedPrice: usedEstimatedAliasPricing,
       },
     };
   }

@@ -25,11 +25,18 @@ import { ConsumptionView } from './views/ConsumptionView.js';
 import { TeamView } from './views/TeamView.js';
 import { SettingsView } from './views/SettingsView.js';
 
-function getAppViewShortcutMap(includeTeam) {
-  return includeTeam
-    ? { 1: 'overview', 2: 'consumption', 3: 'team', 4: 'settings' }
-    : { 1: 'overview', 2: 'consumption', 3: 'settings' };
-}
+const APP_VIEW_SHORTCUT_MAP = new Proxy(
+  {},
+  {
+    get(_target, key) {
+      const includeTeam = Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound);
+      const map = includeTeam
+        ? { 1: 'overview', 2: 'consumption', 3: 'team', 4: 'settings' }
+        : { 1: 'overview', 2: 'consumption', 3: 'settings' };
+      return map[String(key)];
+    },
+  }
+);
 
 function isEditableKeyTarget(e) {
   const path = typeof e?.composedPath === 'function' ? e.composedPath() : null;
@@ -228,36 +235,35 @@ export const App = defineComponent({
       scheduleToastAutoClose(toast.id, toast.durationMs);
     }
 
+    const handleShellShortcutKeydown = (e) => {
+      if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isEditableKeyTarget(e)) return;
+      const key = String(e.key || '');
+      const mappedView = APP_VIEW_SHORTCUT_MAP[key];
+      if (mappedView) {
+        e.preventDefault();
+        if (uiStore.getState().activeView !== mappedView) {
+          uiStore.setState({ activeView: mappedView });
+        }
+        return;
+      }
+      if (key === 'r' || key === 'R') {
+        e.preventDefault();
+        void fetchTelemetry({ force: true });
+        return;
+      }
+      if (key === '/') {
+        e.preventDefault();
+        sessionHeader.refs?.convSelect?.openAndFocusSearch?.();
+      }
+    };
+
     const shellEl = h(
       'main',
       {
         className: 'app-shell',
         tabIndex: -1,
-        onKeydown: (e) => {
-          if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-          if (isEditableKeyTarget(e)) return;
-          const key = String(e.key || '');
-          const shortcutMap = getAppViewShortcutMap(
-            Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound)
-          );
-          const mappedView = shortcutMap[key];
-          if (mappedView) {
-            e.preventDefault();
-            if (uiStore.getState().activeView !== mappedView) {
-              uiStore.setState({ activeView: mappedView });
-            }
-            return;
-          }
-          if (key === 'r' || key === 'R') {
-            e.preventDefault();
-            void fetchTelemetry({ force: true });
-            return;
-          }
-          if (key === '/') {
-            e.preventDefault();
-            sessionHeader.refs?.convSelect?.openAndFocusSearch?.();
-          }
-        },
+        onKeydown: handleShellShortcutKeydown,
       },
       [
         h('div', { className: 'top-deck' }, [sessionHeader.el, topPillNav.el]),
@@ -266,6 +272,7 @@ export const App = defineComponent({
         toastEl,
       ]
     );
+    shellEl.__handleShortcutKeydown = handleShellShortcutKeydown;
 
     function syncNavTabs() {
       const isTeamBound = Boolean(telemetryStore.getState().telemetry?.cloudTeam?.bound);

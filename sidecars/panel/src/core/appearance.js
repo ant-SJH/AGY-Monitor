@@ -589,6 +589,83 @@ export function readElementCssZoom(el) {
   return 1;
 }
 
+function readOwnTransformScale(el) {
+  if (!el) return null;
+  const view = el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+  const getStyle =
+    typeof view?.getComputedStyle === 'function'
+      ? view.getComputedStyle.bind(view)
+      : typeof globalThis.getComputedStyle === 'function'
+        ? globalThis.getComputedStyle.bind(globalThis)
+        : null;
+  if (!getStyle) return null;
+  let transform = '';
+  try {
+    transform = String(getStyle(el)?.transform || '').trim();
+  } catch {
+    return null;
+  }
+  if (!transform || transform === 'none') return null;
+  const m2d = transform.match(/^matrix\(\s*([^)]+)\)$/);
+  if (m2d) {
+    const parts = m2d[1].split(',').map((s) => Number.parseFloat(s.trim()));
+    if (parts.length === 6 && parts.every(Number.isFinite)) {
+      const [a, b, c, d] = parts;
+      if (Math.abs(b) > 1e-4 || Math.abs(c) > 1e-4) return null;
+      const scaleX = Math.abs(a);
+      const scaleY = Math.abs(d);
+      if (scaleX > 0.1 && scaleY > 0.1 && (Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001)) {
+        return { scaleX, scaleY };
+      }
+    }
+    return null;
+  }
+  const m3d = transform.match(/^matrix3d\(\s*([^)]+)\)$/);
+  if (m3d) {
+    const parts = m3d[1].split(',').map((s) => Number.parseFloat(s.trim()));
+    if (parts.length === 16 && parts.every(Number.isFinite)) {
+      const [m11, m12, m13, , m21, m22, m23] = parts;
+      if (Math.abs(m12) > 1e-4 || Math.abs(m13) > 1e-4 || Math.abs(m21) > 1e-4 || Math.abs(m23) > 1e-4) {
+        return null;
+      }
+      const scaleX = Math.abs(m11);
+      const scaleY = Math.abs(m22);
+      if (scaleX > 0.1 && scaleY > 0.1 && (Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001)) {
+        return { scaleX, scaleY };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Compensates ONLY for `el`'s own transient center-origin `transform: scale(...)`
+ * while preserving any ancestor `transform: scale(...)` or CSS `zoom`, so
+ * anchored popovers and dropdown portals align to the element's true resting box.
+ */
+export function readUntransformedAnchorRect(el, rawRect = null) {
+  const rect = rawRect || el?.getBoundingClientRect?.();
+  if (!rect) return null;
+  if (!(rect.width > 0 && rect.height > 0)) {
+    return rect;
+  }
+  const ownScale = readOwnTransformScale(el);
+  if (!ownScale) return rect;
+  const fullW = Number(rect.width) / ownScale.scaleX;
+  const fullH = Number(rect.height) / ownScale.scaleY;
+  if (!(fullW > 0 && fullH > 0)) return rect;
+  const cx = (Number(rect.left || 0) + Number(rect.right || 0)) / 2;
+  const cy = (Number(rect.top || 0) + Number(rect.bottom || 0)) / 2;
+  return {
+    left: cx - fullW / 2,
+    right: cx + fullW / 2,
+    top: cy - fullH / 2,
+    bottom: cy + fullH / 2,
+    width: fullW,
+    height: fullH,
+  };
+}
+
 /**
  * Attach cursor-tracking specular sheen coordinates (`--lg-mx`, `--lg-my`) onto
  * Liquid Glass cards inside `rootEl`. Active only when `data-ui-theme="liquid-glass"`.

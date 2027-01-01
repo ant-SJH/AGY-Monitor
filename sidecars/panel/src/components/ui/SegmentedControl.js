@@ -6,7 +6,16 @@
  */
 
 import { defineComponent } from '../../core/component.js';
-import { h, patchAttr, patchClasses, patchStyleVar, patchText } from '../../core/domPatch.js';
+import {
+  h,
+  patchAttr,
+  patchClasses,
+  patchStyleVar,
+  patchText,
+  readElementAxisScale,
+  readElementCssZoom,
+  readUntransformedAnchorRect,
+} from '../../core/domPatch.js';
 import { i18nStore, t } from '../../i18n/index.js';
 
 export const SegmentedControl = defineComponent({
@@ -54,9 +63,9 @@ export const SegmentedControl = defineComponent({
         return;
       }
 
-      const w = Number(activeBtnEl.offsetWidth || 0);
-      const h = Number(activeBtnEl.offsetHeight || 0);
-      if (!(w > 0 && h > 0)) {
+      const layoutW = Number(activeBtnEl.offsetWidth || 0);
+      const layoutH = Number(activeBtnEl.offsetHeight || 0);
+      if (!(layoutW > 0 && layoutH > 0)) {
         // Hidden parent tab or headless Mock DOM: keep .seg-btn.is-active fallback background
         // and snap cleanly on first real paint when tab becomes visible.
         cancelReadyRaf();
@@ -66,8 +75,44 @@ export const SegmentedControl = defineComponent({
         return;
       }
 
-      const x = Number(activeBtnEl.offsetLeft || 0);
-      const y = Number(activeBtnEl.offsetTop || 0);
+      const rawRootRect = rootEl.getBoundingClientRect?.();
+      const rawBtnRect = activeBtnEl.getBoundingClientRect?.();
+      const btnRect = readUntransformedAnchorRect(activeBtnEl, rawBtnRect) || rawBtnRect;
+      const hasSubpixelRects =
+        Number(rootEl.offsetWidth || 0) > 0 &&
+        Boolean(rawRootRect) &&
+        Boolean(btnRect) &&
+        Number(rawRootRect.width) > 0 &&
+        Number(btnRect.width) > 0 &&
+        Number(btnRect.height) > 0;
+      const cssZoom = hasSubpixelRects ? readElementCssZoom(rootEl) : 1;
+      const axisScaleX = hasSubpixelRects ? readElementAxisScale(rootEl, 'x', null, rawRootRect) : 1;
+      const axisScaleY = hasSubpixelRects ? readElementAxisScale(rootEl, 'y', null, rawRootRect) : 1;
+      // Prefer exact CSS zoom over integer-rounded offsetWidth ratio unless a real ancestor transform scale is present
+      const scaleX = Math.abs(axisScaleX - cssZoom) > 0.03 ? axisScaleX : cssZoom;
+      const scaleY = Math.abs(axisScaleY - cssZoom) > 0.03 ? axisScaleY : cssZoom;
+      const w = hasSubpixelRects
+        ? Math.round((Number(btnRect.width) / scaleX) * 100) / 100
+        : layoutW;
+      const h = hasSubpixelRects
+        ? Math.round((Number(btnRect.height) / scaleY) * 100) / 100
+        : layoutH;
+      const x = hasSubpixelRects
+        ? Math.round(
+            ((Number(btnRect.left) - Number(rawRootRect.left)) / scaleX -
+              Number(rootEl.clientLeft || 0) +
+              Number(rootEl.scrollLeft || 0)) *
+              100
+          ) / 100
+        : Number(activeBtnEl.offsetLeft || 0);
+      const y = hasSubpixelRects
+        ? Math.round(
+            ((Number(btnRect.top) - Number(rawRootRect.top)) / scaleY -
+              Number(rootEl.clientTop || 0) +
+              Number(rootEl.scrollTop || 0)) *
+              100
+          ) / 100
+        : Number(activeBtnEl.offsetTop || 0);
       patchStyleVar(gliderEl, '--glider-x', `${x}px`);
       patchStyleVar(gliderEl, '--glider-y', `${y}px`);
       patchStyleVar(gliderEl, '--glider-w', `${w}px`);

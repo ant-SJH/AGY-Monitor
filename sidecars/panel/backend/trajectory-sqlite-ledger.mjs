@@ -218,20 +218,30 @@ function tslQuarantineCorruptDbFiles(sqliteFilePath) {
   if (!sqliteFilePath || !existsSync(sqliteFilePath)) return '';
   const stamp = Date.now();
   const quarantineBase = `${sqliteFilePath}.corrupt.${stamp}`;
+  const moved = [];
   for (const suffix of ['', '-wal', '-shm']) {
     const src = `${sqliteFilePath}${suffix}`;
     if (!existsSync(src)) continue;
+    const dst = `${quarantineBase}${suffix}`;
     try {
-      renameSync(src, `${quarantineBase}${suffix}`);
+      renameSync(src, dst);
+      moved.push([dst, src]);
     } catch {
-      try {
-        rmSync(src, { force: true });
-      } catch {
-        // Ignore cleanup failure
+      // Never delete unquarantined DB/WAL/SHM files; restore any already-moved siblings and abort.
+      for (let i = moved.length - 1; i >= 0; i--) {
+        const [fromPath, toPath] = moved[i];
+        try {
+          if (existsSync(fromPath) && !existsSync(toPath)) {
+            renameSync(fromPath, toPath);
+          }
+        } catch {
+          // Best-effort rollback only; keep quarantined copy intact on disk.
+        }
       }
+      return '';
     }
   }
-  return quarantineBase;
+  return moved.length > 0 ? quarantineBase : '';
 }
 
 export function buildSlimStepFromAccounting(rawAccounting, internFn = (v) => v || '') {
@@ -620,8 +630,14 @@ export function createTrajectorySqliteLedger({
       }
       persistedByLower.clear();
       const quarantined = tslQuarantineCorruptDbFiles(sqliteFilePath);
+      if (!quarantined) {
+        console.error(
+          `Failed to quarantine corrupt SQLite trajectory ledger (${sqliteFilePath}); preserving original files and aborting auto-rebuild: ${err.message}`
+        );
+        throw err;
+      }
       console.error(
-        `Quarantined corrupt SQLite trajectory ledger (${quarantined || sqliteFilePath}): ${err.message}`
+        `Quarantined corrupt SQLite trajectory ledger (${quarantined}): ${err.message}`
       );
       return openAndHydrateInitialCore();
     }

@@ -1581,11 +1581,36 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       ['速度', '首字', '缓存', '费用']
     );
 
-    // Verify Shadow DOM retargeted click inside CustomSelect does NOT close select or popover
+    // Verify Shadow DOM retargeted click inside CustomSelect does NOT close select or popover,
+    // and verify CustomSelect portals its menu into the top-level .wm-select-portal-layer sibling.
+    const selectPortalLayer = portalHost.shadowRoot.querySelector('.wm-select-portal-layer');
+    assert.ok(selectPortalLayer, 'WindowOverlayShell mounts dedicated top-level .wm-select-portal-layer');
+    assert.equal(selectPortalLayer.getAttribute('data-ui-theme'), popoverEl.getAttribute('data-ui-theme'));
     const selectRoot = portalHost.shadowRoot.querySelector('.custom-select');
     const selectTrigger = selectRoot.querySelector('.select-trigger');
     selectTrigger.dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(selectRoot.classList.contains('is-open'), true);
+    const portaledMenu = selectPortalLayer.querySelector('.select-menu.is-portal');
+    assert.ok(portaledMenu, 'Open CustomSelect portals .select-menu outside .wm-popover-panel');
+    assert.equal(popoverEl.contains(portaledMenu), false, 'Portaled menu is not nested inside .wm-popover-panel');
+
+    // Simulate document mousedown inside portaled menu: popover must remain open
+    for (const fn of docListeners.get('mousedown') || []) {
+      fn({
+        target: portalHost,
+        composedPath: () => [portaledMenu, selectPortalLayer, portalHost.shadowRoot, portalHost, body, docRoot],
+      });
+    }
+    assert.equal(popoverEl.hasAttribute('hidden'), false, 'Mousedown inside portaled select menu does not close popover');
+
+    // Simulate document capture-phase click retargeted to portalHost while composedPath includes portaledMenu
+    for (const fn of docListeners.get('click') || []) {
+      fn({
+        target: portalHost,
+        composedPath: () => [portaledMenu, selectPortalLayer, portalHost.shadowRoot, portalHost, body, docRoot],
+      });
+    }
+    assert.equal(selectRoot.classList.contains('is-open'), true, 'CustomSelect stays open on click inside portaled menu');
 
     // Simulate document capture-phase click retargeted to portalHost while composedPath includes selectRoot
     for (const fn of docListeners.get('click') || []) {
@@ -1595,6 +1620,36 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       });
     }
     assert.equal(selectRoot.classList.contains('is-open'), true, 'CustomSelect stays open via composedPath');
+
+    // Pressing Escape inside portaled menu closes select menu without closing outer popover
+    let escPrevented = false;
+    portaledMenu.dispatchEvent({
+      type: 'keydown',
+      key: 'Escape',
+      target: portaledMenu,
+      preventDefault() {
+        escPrevented = true;
+      },
+    });
+    assert.equal(escPrevented, true, 'Escape inside portaled select menu calls preventDefault');
+    assert.equal(selectRoot.classList.contains('is-open'), false, 'Escape closes portaled select menu');
+    assert.equal(selectPortalLayer.querySelector('.select-menu'), null, 'Closed select menu un-portals cleanly');
+    assert.equal(selectRoot.contains(portaledMenu), true, 'Closed select menu returns inside CustomSelect root');
+    assert.equal(popoverEl.hasAttribute('hidden'), false, 'Outer popover stays open when Escape closes select');
+
+    // Pressing '/' inside portaled menu forwards shell shortcut to open session search
+    selectTrigger.dispatchEvent({ type: 'click', stopPropagation() {} });
+    let slashPrevented = false;
+    selectPortalLayer.dispatchEvent({
+      type: 'keydown',
+      key: '/',
+      target: selectPortalLayer.querySelector('.select-option') || portaledMenu,
+      preventDefault() {
+        slashPrevented = true;
+      },
+    });
+    assert.equal(slashPrevented, true, 'Shortcut "/" inside .wm-select-portal-layer forwards to App shell');
+    assert.equal(selectRoot.classList.contains('is-open'), true);
     selectTrigger.dispatchEvent({ type: 'click', stopPropagation() {} });
 
     // Verify unified 3-tab shell (实时监控 / 用量统计 / 偏好设置) and single-page SettingsView without 账号 tab.
@@ -1708,17 +1763,17 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       ['实时监控', '用量统计', '偏好设置']
     );
 
-    // Toggle stepModelSelect: short -> upstream -> short (2-way concise/full selector)
+    // Toggle stepModelSelect: short -> upstream -> short (2-way concise/raw-ID selector)
     assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('简洁 (如 neon high)'));
     modelFormatSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    assert.equal(modelFormatSelectEl.querySelectorAll('.select-option').length, 2);
-    modelFormatSelectEl.querySelectorAll('.select-option')[1].dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(selectPortalLayer.querySelectorAll('.select-option').length, 2);
+    selectPortalLayer.querySelectorAll('.select-option')[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.modelDisplayMode, 'upstream');
     assert.equal(mockSettings.showUpstreamModel, true);
-    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('完整 (如 gemini-neon high)'));
+    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('原始 ID (如 gemini-4-neon high)'));
     modelFormatSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    modelFormatSelectEl.querySelectorAll('.select-option')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    selectPortalLayer.querySelectorAll('.select-option')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.modelDisplayMode, 'short');
     assert.equal(mockSettings.showUpstreamModel, false);
@@ -1727,29 +1782,30 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.ok(mountSelectEl.querySelector('.select-label').textContent.includes('顶部栏胶囊'));
     mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.deepEqual(
-      mountSelectEl.querySelectorAll('.select-option').map((option) => option.getAttribute('data-value')),
+      selectPortalLayer.querySelectorAll('.select-option').map((option) => option.getAttribute('data-value')),
       ['composer', 'dual', 'floating', 'sidebar']
     );
-    mountSelectEl.querySelector('[data-value="composer"]').dispatchEvent({ type: 'click', stopPropagation() {} });
+    selectPortalLayer.querySelector('[data-value="composer"]').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.windowMountMode, 'composer', 'windowMountMode persisted as composer');
     assert.equal(mockSettings.enableWindowOverlay, true);
     assert.ok(mountSelectEl.querySelector('.select-label').textContent.includes('输入框胶囊'));
     mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelector('[data-value="floating"]').dispatchEvent({ type: 'click', stopPropagation() {} });
+    selectPortalLayer.querySelector('[data-value="floating"]').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.windowMountMode, 'floating');
     assert.equal(mockSettings.enableWindowOverlay, true);
     assert.ok(mountSelectEl.querySelector('.select-label').textContent.includes('页内悬浮窗'));
     assert.equal(popoverEl.classList.contains('is-floating'), true);
     assert.equal(ov.isOpen(), true);
+    assert.equal(selectPortalLayer.querySelector('.select-menu'), null, 'Switching to floating mode leaves no orphaned portaled select');
     mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelector('[data-value="sidebar"]').dispatchEvent({ type: 'click', stopPropagation() {} });
+    selectPortalLayer.querySelector('[data-value="sidebar"]').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.windowMountMode, 'sidebar', 'windowMountMode persisted as sidebar');
     assert.equal(mockSettings.enableWindowOverlay, false);
     mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelector('[data-value="dual"]').dispatchEvent({ type: 'click', stopPropagation() {} });
+    selectPortalLayer.querySelector('[data-value="dual"]').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.windowMountMode, 'dual', 'windowMountMode persisted back to dual');
     assert.equal(mockSettings.enableWindowOverlay, true);
@@ -1981,7 +2037,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     );
     assert.equal(stepsModelSelectEl.classList.contains('is-multi'), true);
     stepsModelSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    const hydroStepOpt = stepsModelSelectEl
+    const hydroStepOpt = selectPortalLayer
       .querySelectorAll('.select-option')
       .find((o) => o.getAttribute('data-value') === 'Gemini Hydrogen');
     assert.ok(hydroStepOpt, 'Gemini Hydrogen option present in 明细 model filter');
@@ -1992,7 +2048,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       'Filtering 明细 by Gemini Hydrogen narrows table to 1 matching row'
     );
     // Reset 明细 model filter back to 全部模型
-    stepsModelSelectEl
+    selectPortalLayer
       .querySelectorAll('.select-option')
       .find((o) => o.getAttribute('data-value') === '__all__')
       .dispatchEvent({ type: 'click', stopPropagation() {} });
@@ -2009,7 +2065,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(inlineScopeSelectEl.hasAttribute('hidden'), false, 'Inline agent scope selector visible when subagents exist');
     assert.equal(inlineScopeSelectEl.classList.contains('is-multi'), true);
     inlineScopeSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    const subScopeOpt = inlineScopeSelectEl
+    const subScopeOpt = selectPortalLayer
       .querySelectorAll('.select-option')
       .find((o) => o.getAttribute('data-value') === 'sub-fast-1');
     assert.ok(subScopeOpt, 'Subagent scope option rendered');
@@ -2022,7 +2078,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     );
 
     // Reset scope to 'all', and verify multi-agent rootTurnIndex rail + decoupled [主]/[子] badge toggle
-    inlineScopeSelectEl
+    selectPortalLayer
       .querySelectorAll('.select-option')
       .find((o) => o.getAttribute('data-value') === 'all')
       .dispatchEvent({ type: 'click', stopPropagation() {} });
@@ -3194,8 +3250,9 @@ test('Composer mount mode (输入框挂载) docks capsule immediately left of Au
     const settingsRoot = popoverEl.querySelector('.settings-view-root');
     const generalPane = settingsRoot.querySelectorAll('.settings-tab-stack')[0];
     const mountSelectEl = generalPane.querySelectorAll('.custom-select')[1];
+    const selectPortalLayer = portalHost.shadowRoot.querySelector('.wm-select-portal-layer');
     mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelector('[data-value="dual"]').dispatchEvent({ type: 'click', stopPropagation() {} });
+    selectPortalLayer.querySelector('[data-value="dual"]').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
 
     assert.equal(mockSettings.windowMountMode, 'dual');
@@ -3212,7 +3269,7 @@ test('Composer mount mode (输入框挂载) docks capsule immediately left of Au
     toolbarRow.appendChild(sendBtn);
 
     mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelector('[data-value="composer"]').dispatchEvent({ type: 'click', stopPropagation() {} });
+    selectPortalLayer.querySelector('[data-value="composer"]').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
 
     assert.equal(mockSettings.windowMountMode, 'composer');
@@ -3222,7 +3279,7 @@ test('Composer mount mode (输入框挂载) docks capsule immediately left of Au
     assert.equal(capsuleHost.nextElementSibling, autoWrap);
 
     mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelector('[data-value="dual"]').dispatchEvent({ type: 'click', stopPropagation() {} });
+    selectPortalLayer.querySelector('[data-value="dual"]').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(autoWrap.style.marginLeft, 'auto', 'Host Auto wrapper marginLeft cleanly restored when switching back to dual');
   } finally {
