@@ -1289,11 +1289,26 @@ const FORK_I18N_MESSAGES_ZH_CN = Object.freeze({
 'team.range.today': '今日',
 'team.range.7d': '7天',
 'team.range.month': '本月',
-'team.range.cycle': '周期',
+'team.range.cycle': '本周期',
 'team.range.all': '全部',
 'team.kpi.totalCost': '车队加权费用',
 'team.kpi.totalTokens': '车队总 Token',
 'team.kpi.myShare': '我的占比',
+'team.kpi.myWeeklyQuota': '我的周额占比',
+'team.cycle.geminiOnly': '仅 Gemini',
+'team.cycle.teamWeeklyUsed': '全队周额已用 {pct}%',
+'team.cycle.teamWeeklyPending': '等待周额度同步',
+'team.cycle.resetIn': '{time} 后重置',
+'team.cycle.expired': '周期已重置',
+'team.cycle.manualReset': '已手动重置',
+'team.cycle.midReset': '已提前重置',
+'team.redline.alertTitle': '超红线提醒',
+'team.redline.alertLine': '{name} 已用周额度 {used}%（红线 {limit}%，超 +{over}%）',
+'team.redline.overBadge': '超红线 +{over}%',
+'team.redline.nearBadge': '临近红线',
+'team.redline.limitMeta': '红线 {limit}%',
+'team.redline.teamShareMeta': '队内 {pct}%',
+'team.redline.weeklyShareTitle': '占全队周额度 {used}%（红线 {limit}%）',
 'team.membersTitle': '成员消耗占比（点击展开模型）',
 'team.multipliersTitle': '当前生效动态倍率',
 'team.status.unbound': '未绑定',
@@ -1375,6 +1390,21 @@ const FORK_I18N_MESSAGES_EN_US = Object.freeze({
 'team.kpi.totalCost': 'Weighted Cost',
 'team.kpi.totalTokens': 'Team Tokens',
 'team.kpi.myShare': 'My Share',
+'team.kpi.myWeeklyQuota': 'My Weekly %',
+'team.cycle.geminiOnly': 'Gemini only',
+'team.cycle.teamWeeklyUsed': 'Team weekly {pct}%',
+'team.cycle.teamWeeklyPending': 'Awaiting weekly quota',
+'team.cycle.resetIn': 'Resets in {time}',
+'team.cycle.expired': 'Cycle reset',
+'team.cycle.manualReset': 'Manual reset',
+'team.cycle.midReset': 'Early reset',
+'team.redline.alertTitle': 'Quota Redline Exceeded',
+'team.redline.alertLine': '{name} used {used}% of weekly quota (limit {limit}%, +{over}%)',
+'team.redline.overBadge': 'Over +{over}%',
+'team.redline.nearBadge': 'Near limit',
+'team.redline.limitMeta': 'Limit {limit}%',
+'team.redline.teamShareMeta': 'Team {pct}%',
+'team.redline.weeklyShareTitle': '{used}% of team weekly quota (limit {limit}%)',
 'team.membersTitle': 'Member Share (click for models)',
 'team.multipliersTitle': 'Active Model Multipliers',
 'team.status.unbound': 'Unbound',
@@ -22905,12 +22935,27 @@ const TEAM_MEMBER_COLORS = Object.freeze([
 ]);
 function getTeamRangeOptions() {
 return [
+{ value: 'cycle', label: t('team.range.cycle') },
 { value: 'today', label: t('team.range.today') },
 { value: '7d', label: t('team.range.7d') },
 { value: 'month', label: t('team.range.month') },
-{ value: 'cycle', label: t('team.range.cycle') },
 { value: 'all', label: t('team.range.all') },
 ];
+}
+function fmtPctCompact(v) {
+const n = Number(v || 0);
+if (!Number.isFinite(n) || n <= 0) return '0';
+return String(Number(n.toFixed(1)));
+}
+function fmtResetCountdownCompact(resetMs) {
+if (!resetMs || resetMs <= Date.now()) return '';
+const totalMin = Math.max(1, Math.floor((resetMs - Date.now()) / 60_000));
+const days = Math.floor(totalMin / 1440);
+const hours = Math.floor((totalMin % 1440) / 60);
+const mins = totalMin % 60;
+if (days > 0) return `${days}d ${hours}h`;
+if (hours > 0) return `${hours}h ${mins}m`;
+return `${mins}m`;
 }
 function fmtUsdCompact(v) {
 const n = Number(v || 0);
@@ -22932,7 +22977,7 @@ const TeamView = defineComponent({
 name: 'TeamView',
 setup({ onCleanup }) {
 let viewScrollbar = null;
-let selectedRange = 'month';
+let selectedRange = 'cycle';
 let isLoading = false;
 let isSyncing = false;
 let latestStats = null;
@@ -22991,13 +23036,16 @@ rangeControl.setProps({ modelValue: selectedRange, options: getTeamRangeOptions(
 void loadTeamStats({ force: false });
 },
 });
+const cycleStripEl = h('div', { className: 'team-cycle-strip', hidden: true });
 const summaryCard = h('section', { className: 'panel' }, [
 h('div', { className: 'panel-header' }, [
 h('div', { className: 'panel-title' }, [createSvgIcon('users', { size: 14 }), teamTitleEl]),
 h('div', { className: 'team-head-meta' }, [statusPillEl, syncNowBtn]),
 ]),
 h('div', { className: 'team-range-bar' }, [rangeControl.el]),
+cycleStripEl,
 ]);
+const redlineAlertEl = h('section', { className: 'team-redline-alert', hidden: true });
 const kpiCostVal = h('div', { className: 'team-kpi-value text-mono', text: '$0.00' });
 const kpiCostSub = h('div', { className: 'team-kpi-sub text-mono', text: '' });
 const kpiCostLabel = h('div', { className: 'team-kpi-label', text: t('team.kpi.totalCost') });
@@ -23007,10 +23055,11 @@ const kpiTokLabel = h('div', { className: 'team-kpi-label', text: t('team.kpi.to
 const kpiMyVal = h('div', { className: 'team-kpi-value is-accent text-mono', text: '0%' });
 const kpiMySub = h('div', { className: 'team-kpi-sub text-mono', text: '' });
 const kpiMyLabel = h('div', { className: 'team-kpi-label', text: t('team.kpi.myShare') });
+const kpiMyTileEl = h('div', { className: 'team-kpi-tile' }, [kpiMyLabel, kpiMyVal, kpiMySub]);
 const kpiGridEl = h('div', { className: 'team-kpi-grid' }, [
 h('div', { className: 'team-kpi-tile' }, [kpiCostLabel, kpiCostVal, kpiCostSub]),
 h('div', { className: 'team-kpi-tile' }, [kpiTokLabel, kpiTokVal, kpiTokSub]),
-h('div', { className: 'team-kpi-tile' }, [kpiMyLabel, kpiMyVal, kpiMySub]),
+kpiMyTileEl,
 ]);
 const shareTrackEl = h('div', { className: 'team-share-track' });
 const memberListEl = h('div', { className: 'team-member-list' });
@@ -23034,6 +23083,7 @@ multListEl,
 const stateNoticeEl = h('section', { className: 'panel', hidden: true });
 const stackEl = h('div', { className: 'team-tab-stack' }, [
 summaryCard,
+redlineAlertEl,
 stateNoticeEl,
 membersCard,
 multCard,
@@ -23073,6 +23123,8 @@ function renderBody() {
 renderSyncStatusPill();
 const ct = telemetryStore.getState().telemetry?.cloudTeam;
 if (!ct?.bound) {
+patchAttr(cycleStripEl, 'hidden', true);
+patchAttr(redlineAlertEl, 'hidden', true);
 patchAttr(membersCard, 'hidden', true);
 patchAttr(multCard, 'hidden', true);
 patchAttr(stateNoticeEl, 'hidden', false);
@@ -23096,6 +23148,8 @@ refreshScroll();
 return;
 }
 if (latestError && !latestStats) {
+patchAttr(cycleStripEl, 'hidden', true);
+patchAttr(redlineAlertEl, 'hidden', true);
 patchAttr(membersCard, 'hidden', true);
 patchAttr(multCard, 'hidden', true);
 patchAttr(stateNoticeEl, 'hidden', false);
@@ -23105,6 +23159,8 @@ refreshScroll();
 return;
 }
 if (!latestStats) {
+patchAttr(cycleStripEl, 'hidden', true);
+patchAttr(redlineAlertEl, 'hidden', true);
 patchAttr(membersCard, 'hidden', true);
 patchAttr(multCard, 'hidden', true);
 patchAttr(stateNoticeEl, 'hidden', false);
@@ -23120,19 +23176,114 @@ patchAttr(membersCard, 'hidden', false);
 const totals = latestStats.totals || {};
 const members = Array.isArray(latestStats.members) ? latestStats.members : [];
 const selfMember = members.find((m) => m.isSelf);
+const isCycleMode = selectedRange === 'cycle' && latestStats.range?.key === 'cycle';
+const qc = isCycleMode ? latestStats.quotaCycle || null : null;
+const overList =
+isCycleMode && Array.isArray(qc?.overRedlineMembers) ? qc.overRedlineMembers : [];
+if (isCycleMode && qc) {
+cycleStripEl.innerHTML = '';
+const leftNodes = [
+h('span', { className: 'team-cycle-tag', text: t('team.cycle.geminiOnly') }),
+h('span', {
+className: 'team-cycle-used text-mono',
+text:
+qc.weeklyQuotaAvailable && qc.teamWeeklyUsedPct !== null
+? t('team.cycle.teamWeeklyUsed', { pct: Number(qc.teamWeeklyUsedPct).toFixed(1) })
+: t('team.cycle.teamWeeklyPending'),
+}),
+];
+const rightParts = [];
+if (qc.resetTimeMs > Date.now()) {
+rightParts.push(
+t('team.cycle.resetIn', { time: fmtResetCountdownCompact(qc.resetTimeMs) })
+);
+} else if (qc.cycleExpired) {
+rightParts.push(t('team.cycle.expired'));
+}
+if (qc.manualResetAtMs > 0) {
+rightParts.push(t('team.cycle.manualReset'));
+} else if (qc.midCycleResetAtMs > 0) {
+rightParts.push(t('team.cycle.midReset'));
+}
+cycleStripEl.appendChild(h('div', { className: 'team-cycle-left' }, leftNodes));
+if (rightParts.length > 0) {
+cycleStripEl.appendChild(
+h('span', { className: 'team-cycle-right text-mono', text: rightParts.join(' · ') })
+);
+}
+patchAttr(cycleStripEl, 'hidden', false);
+} else {
+patchAttr(cycleStripEl, 'hidden', true);
+}
+if (overList.length > 0) {
+redlineAlertEl.innerHTML = '';
+redlineAlertEl.appendChild(
+h('div', { className: 'team-redline-alert-head' }, [
+createSvgIcon('warning', { size: 14 }),
+h('span', { text: t('team.redline.alertTitle') }),
+])
+);
+for (const o of overList) {
+redlineAlertEl.appendChild(
+h('div', {
+className: 'team-redline-alert-line text-mono',
+text: t('team.redline.alertLine', {
+name: o.nickname,
+used: Number(o.weeklyQuotaUsedPct).toFixed(1),
+limit: fmtPctCompact(o.quotaSharePct),
+over: Number(o.overRedlinePct).toFixed(1),
+}),
+})
+);
+}
+patchAttr(redlineAlertEl, 'hidden', false);
+} else {
+patchAttr(redlineAlertEl, 'hidden', true);
+}
 patchText(kpiCostVal, fmtUsdCompact(totals.weightedCostUsd));
 patchText(kpiCostSub, `1x ${fmtUsdCompact(totals.baseCostUsd)}`);
 patchText(kpiTokVal, formatCompactTokens(totals.totalTokens || 0));
 patchText(kpiTokSub, t('team.callsCount', { n: Number(totals.calls || 0) }));
+const useWeeklySelfKpi =
+isCycleMode && selfMember && selfMember.weeklyQuotaUsedPct !== null && selfMember.weeklyQuotaUsedPct !== undefined;
+if (useWeeklySelfKpi) {
+const selfOver = selfMember.redlineStatus === 'over';
+const selfNear = selfMember.redlineStatus === 'near';
+patchText(kpiMyLabel, t('team.kpi.myWeeklyQuota'));
+patchText(kpiMyVal, `${Number(selfMember.weeklyQuotaUsedPct).toFixed(1)}%`);
+if (selfOver) {
+patchText(
+kpiMySub,
+t('team.redline.overBadge', { over: Number(selfMember.overRedlinePct || 0).toFixed(1) })
+);
+} else if (Number(selfMember.quotaSharePct || 0) > 0) {
+patchText(
+kpiMySub,
+`${t('team.redline.limitMeta', { limit: fmtPctCompact(selfMember.quotaSharePct) })} · ${t('team.redline.teamShareMeta', { pct: Number(selfMember.sharePct || 0).toFixed(0) })}`
+);
+} else {
+patchText(
+kpiMySub,
+t('team.redline.teamShareMeta', { pct: Number(selfMember.sharePct || 0).toFixed(1) })
+);
+}
+patchClasses(kpiMyTileEl, { 'is-danger': selfOver, 'is-warn': selfNear });
+patchClasses(kpiMyVal, { 'is-accent': !selfOver && !selfNear, 'is-danger': selfOver, 'is-warn': selfNear });
+} else {
+patchText(kpiMyLabel, t('team.kpi.myShare'));
 patchText(kpiMyVal, selfMember ? `${Number(selfMember.sharePct || 0).toFixed(1)}%` : '—');
 patchText(kpiMySub, selfMember ? fmtUsdCompact(selfMember.weightedCostUsd) : '');
+patchClasses(kpiMyTileEl, { 'is-danger': false, 'is-warn': false });
+patchClasses(kpiMyVal, { 'is-accent': true, 'is-danger': false, 'is-warn': false });
+}
 const onlineCount = members.filter((m) => m.online).length;
 patchText(membersMetaEl, t('team.onlineMeta', { online: onlineCount, total: members.length }));
 shareTrackEl.innerHTML = '';
 members.forEach((m, idx) => {
 const pct = Number(m.sharePct || 0);
 if (pct <= 0) return;
-const color = TEAM_MEMBER_COLORS[idx % TEAM_MEMBER_COLORS.length];
+const isOverSeg = isCycleMode && m.redlineStatus === 'over';
+const color = isOverSeg ? 'var(--metric-danger)' : TEAM_MEMBER_COLORS[idx % TEAM_MEMBER_COLORS.length];
 shareTrackEl.appendChild(
 h('div', {
 className: 'team-share-seg',
@@ -23149,6 +23300,12 @@ members.forEach((m, idx) => {
 const color = TEAM_MEMBER_COLORS[idx % TEAM_MEMBER_COLORS.length];
 const isExpanded = expandedMemberIds.has(m.memberId);
 const pct = Number(m.sharePct || 0);
+const hasWeeklyPct =
+isCycleMode && m.weeklyQuotaUsedPct !== null && m.weeklyQuotaUsedPct !== undefined;
+const wkPct = hasWeeklyPct ? Number(m.weeklyQuotaUsedPct) : 0;
+const limitPct = Number(m.quotaSharePct || 0);
+const isOver = hasWeeklyPct && m.redlineStatus === 'over';
+const isNear = hasWeeklyPct && m.redlineStatus === 'near';
 const isOnline = Boolean(m.online);
 const lastSeenLabel = m.lastHeartbeatAtMs
 ? t('team.lastSeenAgo', { time: fmtRelativeShort(m.lastHeartbeatAtMs) })
@@ -23165,12 +23322,68 @@ t('team.callsCount', { n: Number(m.calls || 0) }),
 if (!isOnline) {
 metaLeftParts.push(lastSeenLabel);
 }
+const barFillPct = hasWeeklyPct ? Math.min(100, Math.max(0, wkPct)) : Math.min(100, pct);
+const barFillColor = isOver
+? 'var(--metric-danger)'
+: isNear
+? 'var(--metric-warn)'
+: color;
+const barChildren = [
+h('div', {
+className: 'team-member-bar-fill',
+style: `width:${barFillPct}%;background:${barFillColor};`,
+}),
+];
+if (hasWeeklyPct && limitPct > 0) {
+barChildren.push(
+h('span', {
+className: 'team-member-bar-redline',
+style: `left:${Math.min(100, limitPct)}%;`,
+title: t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) }),
+})
+);
+}
+const rightPctText = hasWeeklyPct ? `${wkPct.toFixed(1)}%` : `${pct.toFixed(1)}%`;
+const rightPctClass = `team-member-pct${isOver ? ' is-danger' : isNear ? ' is-warn' : ''}`;
+const rightPctTitle =
+hasWeeklyPct && limitPct > 0
+? t('team.redline.weeklyShareTitle', {
+used: wkPct.toFixed(1),
+limit: fmtPctCompact(limitPct),
+})
+: '';
+let metaRightText =
+m.estimatedSplitUsd > 0
+? `${t('team.estSplit')}: ${fmtUsdCompact(m.estimatedSplitUsd)}`
+: `1x ${fmtUsdCompact(m.baseCostUsd)}`;
+if (hasWeeklyPct) {
+metaRightText =
+limitPct > 0
+? `${t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) })} · ${t('team.redline.teamShareMeta', { pct: pct.toFixed(1) })}`
+: t('team.redline.teamShareMeta', { pct: pct.toFixed(1) });
+}
 const children = [
 h('div', { className: 'team-member-top' }, [
 h('div', { className: 'team-member-left' }, [
-h('span', { className: 'team-member-swatch', style: `background:${color};` }),
+h('span', {
+className: 'team-member-swatch',
+style: `background:${isOver ? 'var(--metric-danger)' : color};`,
+}),
 h('span', { className: 'team-member-name', text: m.nickname }),
 m.isSelf ? h('span', { className: 'team-self-tag', text: t('team.selfTag') }) : null,
+isOver
+? h('span', {
+className: 'team-redline-badge is-over text-mono',
+text: t('team.redline.overBadge', {
+over: Number(m.overRedlinePct || 0).toFixed(1),
+}),
+})
+: isNear
+? h('span', {
+className: 'team-redline-badge is-near',
+text: t('team.redline.nearBadge'),
+})
+: null,
 h(
 'span',
 {
@@ -23185,25 +23398,21 @@ h('span', { text: isOnline ? t('team.online') : t('team.offline') }),
 ]),
 h('div', { className: 'team-member-right text-mono' }, [
 h('span', { className: 'team-member-cost', text: fmtUsdCompact(m.weightedCostUsd) }),
-h('span', { className: 'team-member-pct', text: `${pct.toFixed(1)}%` }),
-]),
-]),
-h('div', { className: 'team-member-bar' }, [
-h('div', {
-className: 'team-member-bar-fill',
-style: `width:${Math.min(100, pct)}%;background:${color};`,
+h('span', {
+className: rightPctClass,
+text: rightPctText,
+...(rightPctTitle ? { title: rightPctTitle } : {}),
 }),
 ]),
+]),
+h('div', { className: `team-member-bar${hasWeeklyPct && limitPct > 0 ? ' has-redline' : ''}` }, barChildren),
 h('div', { className: 'team-member-meta text-mono' }, [
 h('span', {
 className: 'team-member-meta-left',
 text: metaLeftParts.join(' · '),
 }),
 h('span', {
-text:
-m.estimatedSplitUsd > 0
-? `${t('team.estSplit')}: ${fmtUsdCompact(m.estimatedSplitUsd)}`
-: `1x ${fmtUsdCompact(m.baseCostUsd)}`,
+text: metaRightText,
 }),
 ]),
 ];
@@ -23242,7 +23451,7 @@ memberListEl.appendChild(
 h(
 'div',
 {
-className: `team-member-card${m.isSelf ? ' is-self' : ''}${isOnline ? ' is-online' : ' is-offline'}`,
+className: `team-member-card${m.isSelf ? ' is-self' : ''}${isOnline ? ' is-online' : ' is-offline'}${isOver ? ' is-over-redline' : isNear ? ' is-near-redline' : ''}`,
 onClick: () => {
 if (expandedMemberIds.has(m.memberId)) expandedMemberIds.delete(m.memberId);
 else expandedMemberIds.add(m.memberId);

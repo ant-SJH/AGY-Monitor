@@ -11,7 +11,10 @@ import {
   unbindCloudTeam,
   updateCloudTeamOptions,
 } from './cloud-team-sync.mjs';
-import { getCurrentAccountScopeSummary } from './member-scope-estimator.mjs';
+import {
+  getCurrentAccountScopeSummary,
+  syncTeamQuotaSnapshotReadOnly,
+} from './member-scope-estimator.mjs';
 
 function jsonNoStore(status, payload) {
   return {
@@ -59,8 +62,12 @@ export async function dispatchForkBridgeApiRequest(action, data, buildTelemetryP
       return jsonNoStore(out.ok ? 200 : 502, out);
     }
     case 'cloud_team_stats': {
+      const requestedRange = data?.range || 'cycle';
+      if (requestedRange === 'cycle') {
+        await syncTeamQuotaSnapshotReadOnly().catch(() => {});
+      }
       const out = await fetchCloudTeamStats({
-        range: data?.range || 'month',
+        range: requestedRange,
         tzOffsetMin: data?.tzOffsetMin,
         force: Boolean(data?.force),
       });
