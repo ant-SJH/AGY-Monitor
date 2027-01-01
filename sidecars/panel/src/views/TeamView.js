@@ -153,8 +153,6 @@ export const TeamView = defineComponent({
       cycleStripEl,
     ]);
 
-    const redlineAlertEl = h('section', { className: 'team-redline-alert', hidden: true });
-
     const kpiCostVal = h('div', { className: 'team-kpi-value text-mono', text: '$0.00' });
     const kpiCostSub = h('div', { className: 'team-kpi-sub text-mono', text: '' });
     const kpiCostLabel = h('div', { className: 'team-kpi-label', text: t('team.kpi.totalCost') });
@@ -199,7 +197,6 @@ export const TeamView = defineComponent({
     const stateNoticeEl = h('section', { className: 'panel', hidden: true });
     const stackEl = h('div', { className: 'team-tab-stack' }, [
       summaryCard,
-      redlineAlertEl,
       stateNoticeEl,
       membersCard,
       multCard,
@@ -244,7 +241,6 @@ export const TeamView = defineComponent({
       const ct = telemetryStore.getState().telemetry?.cloudTeam;
       if (!ct?.bound) {
         patchAttr(cycleStripEl, 'hidden', true);
-        patchAttr(redlineAlertEl, 'hidden', true);
         patchAttr(membersCard, 'hidden', true);
         patchAttr(multCard, 'hidden', true);
         patchAttr(stateNoticeEl, 'hidden', false);
@@ -270,7 +266,6 @@ export const TeamView = defineComponent({
 
       if (latestError && !latestStats) {
         patchAttr(cycleStripEl, 'hidden', true);
-        patchAttr(redlineAlertEl, 'hidden', true);
         patchAttr(membersCard, 'hidden', true);
         patchAttr(multCard, 'hidden', true);
         patchAttr(stateNoticeEl, 'hidden', false);
@@ -282,7 +277,6 @@ export const TeamView = defineComponent({
 
       if (!latestStats) {
         patchAttr(cycleStripEl, 'hidden', true);
-        patchAttr(redlineAlertEl, 'hidden', true);
         patchAttr(membersCard, 'hidden', true);
         patchAttr(multCard, 'hidden', true);
         patchAttr(stateNoticeEl, 'hidden', false);
@@ -302,8 +296,6 @@ export const TeamView = defineComponent({
       const selfMember = members.find((m) => m.isSelf);
       const isCycleMode = selectedRange === 'cycle' && latestStats.range?.key === 'cycle';
       const qc = isCycleMode ? latestStats.quotaCycle || null : null;
-      const overList =
-        isCycleMode && Array.isArray(qc?.overRedlineMembers) ? qc.overRedlineMembers : [];
 
       // Cycle metadata strip (7-day Gemini cycle & weekly quota readout)
       if (isCycleMode && qc) {
@@ -342,33 +334,6 @@ export const TeamView = defineComponent({
         patchAttr(cycleStripEl, 'hidden', true);
       }
 
-      // Prominent redline alert banner when any member exceeds configured weekly quota share
-      if (overList.length > 0) {
-        redlineAlertEl.innerHTML = '';
-        redlineAlertEl.appendChild(
-          h('div', { className: 'team-redline-alert-head' }, [
-            createSvgIcon('warning', { size: 14 }),
-            h('span', { text: t('team.redline.alertTitle') }),
-          ])
-        );
-        for (const o of overList) {
-          redlineAlertEl.appendChild(
-            h('div', {
-              className: 'team-redline-alert-line text-mono',
-              text: t('team.redline.alertLine', {
-                name: o.nickname,
-                used: Number(o.weeklyQuotaUsedPct).toFixed(1),
-                limit: fmtPctCompact(o.quotaSharePct),
-                over: Number(o.overRedlinePct).toFixed(1),
-              }),
-            })
-          );
-        }
-        patchAttr(redlineAlertEl, 'hidden', false);
-      } else {
-        patchAttr(redlineAlertEl, 'hidden', true);
-      }
-
       patchText(kpiCostVal, fmtUsdCompact(totals.weightedCostUsd));
       patchText(kpiCostSub, `1x ${fmtUsdCompact(totals.baseCostUsd)}`);
       patchText(kpiTokVal, formatCompactTokens(totals.totalTokens || 0));
@@ -377,16 +342,9 @@ export const TeamView = defineComponent({
       const useWeeklySelfKpi =
         isCycleMode && selfMember && selfMember.weeklyQuotaUsedPct !== null && selfMember.weeklyQuotaUsedPct !== undefined;
       if (useWeeklySelfKpi) {
-        const selfOver = selfMember.redlineStatus === 'over';
-        const selfNear = selfMember.redlineStatus === 'near';
         patchText(kpiMyLabel, t('team.kpi.myWeeklyQuota'));
         patchText(kpiMyVal, `${Number(selfMember.weeklyQuotaUsedPct).toFixed(1)}%`);
-        if (selfOver) {
-          patchText(
-            kpiMySub,
-            t('team.redline.overBadge', { over: Number(selfMember.overRedlinePct || 0).toFixed(1) })
-          );
-        } else if (Number(selfMember.quotaSharePct || 0) > 0) {
+        if (Number(selfMember.quotaSharePct || 0) > 0) {
           patchText(
             kpiMySub,
             `${t('team.redline.limitMeta', { limit: fmtPctCompact(selfMember.quotaSharePct) })} · ${t('team.redline.teamShareMeta', { pct: Number(selfMember.sharePct || 0).toFixed(0) })}`
@@ -397,14 +355,10 @@ export const TeamView = defineComponent({
             t('team.redline.teamShareMeta', { pct: Number(selfMember.sharePct || 0).toFixed(1) })
           );
         }
-        patchClasses(kpiMyTileEl, { 'is-danger': selfOver, 'is-warn': selfNear });
-        patchClasses(kpiMyVal, { 'is-accent': !selfOver && !selfNear, 'is-danger': selfOver, 'is-warn': selfNear });
       } else {
         patchText(kpiMyLabel, t('team.kpi.myShare'));
         patchText(kpiMyVal, selfMember ? `${Number(selfMember.sharePct || 0).toFixed(1)}%` : '—');
         patchText(kpiMySub, selfMember ? fmtUsdCompact(selfMember.weightedCostUsd) : '');
-        patchClasses(kpiMyTileEl, { 'is-danger': false, 'is-warn': false });
-        patchClasses(kpiMyVal, { 'is-accent': true, 'is-danger': false, 'is-warn': false });
       }
 
       const onlineCount = members.filter((m) => m.online).length;
@@ -415,8 +369,7 @@ export const TeamView = defineComponent({
       members.forEach((m, idx) => {
         const pct = Number(m.sharePct || 0);
         if (pct <= 0) return;
-        const isOverSeg = isCycleMode && m.redlineStatus === 'over';
-        const color = isOverSeg ? 'var(--metric-danger)' : TEAM_MEMBER_COLORS[idx % TEAM_MEMBER_COLORS.length];
+        const color = TEAM_MEMBER_COLORS[idx % TEAM_MEMBER_COLORS.length];
         shareTrackEl.appendChild(
           h('div', {
             className: 'team-share-seg',
@@ -440,7 +393,6 @@ export const TeamView = defineComponent({
           const wkPct = hasWeeklyPct ? Number(m.weeklyQuotaUsedPct) : 0;
           const limitPct = Number(m.quotaSharePct || 0);
           const isOver = hasWeeklyPct && m.redlineStatus === 'over';
-          const isNear = hasWeeklyPct && m.redlineStatus === 'near';
           const isOnline = Boolean(m.online);
           const lastSeenLabel = m.lastHeartbeatAtMs
             ? t('team.lastSeenAgo', { time: fmtRelativeShort(m.lastHeartbeatAtMs) })
@@ -459,11 +411,7 @@ export const TeamView = defineComponent({
           }
 
           const barFillPct = hasWeeklyPct ? Math.min(100, Math.max(0, wkPct)) : Math.min(100, pct);
-          const barFillColor = isOver
-            ? 'var(--metric-danger)'
-            : isNear
-              ? 'var(--metric-warn)'
-              : color;
+          const barFillColor = isOver ? 'var(--metric-danger)' : color;
           const barChildren = [
             h('div', {
               className: 'team-member-bar-fill',
@@ -481,7 +429,6 @@ export const TeamView = defineComponent({
           }
 
           const rightPctText = hasWeeklyPct ? `${wkPct.toFixed(1)}%` : `${pct.toFixed(1)}%`;
-          const rightPctClass = `team-member-pct${isOver ? ' is-danger' : isNear ? ' is-warn' : ''}`;
           const rightPctTitle =
             hasWeeklyPct && limitPct > 0
               ? t('team.redline.weeklyShareTitle', {
@@ -501,28 +448,31 @@ export const TeamView = defineComponent({
                 : t('team.redline.teamShareMeta', { pct: pct.toFixed(1) });
           }
 
+          const metaRightEl = hasWeeklyPct && isOver
+            ? h('span', { className: 'team-member-meta-right' }, [
+                h('span', {
+                  className: 'team-redline-note',
+                  text: t('team.redline.overBadge', {
+                    over: Number(m.overRedlinePct || 0).toFixed(1),
+                  }),
+                }),
+                h('span', {
+                  text: ` · ${t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) })}`,
+                }),
+              ])
+            : h('span', {
+                text: metaRightText,
+              });
+
           const children = [
             h('div', { className: 'team-member-top' }, [
               h('div', { className: 'team-member-left' }, [
                 h('span', {
                   className: 'team-member-swatch',
-                  style: `background:${isOver ? 'var(--metric-danger)' : color};`,
+                  style: `background:${color};`,
                 }),
                 h('span', { className: 'team-member-name', text: m.nickname }),
                 m.isSelf ? h('span', { className: 'team-self-tag', text: t('team.selfTag') }) : null,
-                isOver
-                  ? h('span', {
-                      className: 'team-redline-badge is-over text-mono',
-                      text: t('team.redline.overBadge', {
-                        over: Number(m.overRedlinePct || 0).toFixed(1),
-                      }),
-                    })
-                  : isNear
-                    ? h('span', {
-                        className: 'team-redline-badge is-near',
-                        text: t('team.redline.nearBadge'),
-                      })
-                    : null,
                 h(
                   'span',
                   {
@@ -538,7 +488,7 @@ export const TeamView = defineComponent({
               h('div', { className: 'team-member-right text-mono' }, [
                 h('span', { className: 'team-member-cost', text: fmtUsdCompact(m.weightedCostUsd) }),
                 h('span', {
-                  className: rightPctClass,
+                  className: 'team-member-pct',
                   text: rightPctText,
                   ...(rightPctTitle ? { title: rightPctTitle } : {}),
                 }),
@@ -550,9 +500,7 @@ export const TeamView = defineComponent({
                 className: 'team-member-meta-left',
                 text: metaLeftParts.join(' · '),
               }),
-              h('span', {
-                text: metaRightText,
-              }),
+              metaRightEl,
             ]),
           ];
 
@@ -592,7 +540,7 @@ export const TeamView = defineComponent({
             h(
               'div',
               {
-                className: `team-member-card${m.isSelf ? ' is-self' : ''}${isOnline ? ' is-online' : ' is-offline'}${isOver ? ' is-over-redline' : isNear ? ' is-near-redline' : ''}`,
+                className: `team-member-card${m.isSelf ? ' is-self' : ''}${isOnline ? ' is-online' : ' is-offline'}`,
                 onClick: () => {
                   if (expandedMemberIds.has(m.memberId)) expandedMemberIds.delete(m.memberId);
                   else expandedMemberIds.add(m.memberId);
