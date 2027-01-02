@@ -57,6 +57,21 @@ function fmtResetCountdownCompact(resetMs) {
   return `${mins}m`;
 }
 
+function computeAdaptiveScaleMax(members) {
+  let maxVal = 0;
+  for (const m of members || []) {
+    const lim = Number(m.quotaSharePct || 0);
+    const used =
+      m.weeklyQuotaUsedPct !== null && m.weeklyQuotaUsedPct !== undefined
+        ? Number(m.weeklyQuotaUsedPct)
+        : 0;
+    if (lim > maxVal) maxVal = lim;
+    if (used > maxVal) maxVal = used;
+  }
+  if (maxVal <= 0) return 100;
+  return Math.min(100, Math.max(50, Math.ceil(maxVal / 10) * 10 + 10));
+}
+
 function fmtUsdCompact(v) {
   const n = Number(v || 0);
   if (!Number.isFinite(n) || n <= 0) return '$0.00';
@@ -323,6 +338,11 @@ export const TeamView = defineComponent({
         } else if (qc.midCycleResetAtMs > 0) {
           rightParts.push(t('team.cycle.midReset'));
         }
+        if (Number(qc.unallocatedSharePct || 0) > 0) {
+          rightParts.push(
+            t('team.cycle.unallocatedHint', { pct: fmtPctCompact(qc.unallocatedSharePct) })
+          );
+        }
         cycleStripEl.appendChild(h('div', { className: 'team-cycle-left' }, leftNodes));
         if (rightParts.length > 0) {
           cycleStripEl.appendChild(
@@ -342,12 +362,22 @@ export const TeamView = defineComponent({
       const useWeeklySelfKpi =
         isCycleMode && selfMember && selfMember.weeklyQuotaUsedPct !== null && selfMember.weeklyQuotaUsedPct !== undefined;
       if (useWeeklySelfKpi) {
+        const selfOver = selfMember.redlineStatus === 'over';
+        const selfLimit = Number(selfMember.quotaSharePct || 0);
+        const selfUsed = Number(selfMember.weeklyQuotaUsedPct || 0);
         patchText(kpiMyLabel, t('team.kpi.myWeeklyQuota'));
-        patchText(kpiMyVal, `${Number(selfMember.weeklyQuotaUsedPct).toFixed(1)}%`);
-        if (Number(selfMember.quotaSharePct || 0) > 0) {
+        patchText(kpiMyVal, `${selfUsed.toFixed(1)}%`);
+        patchClasses(kpiMySub, { 'team-redline-note': selfOver });
+        if (selfOver) {
           patchText(
             kpiMySub,
-            `${t('team.redline.limitMeta', { limit: fmtPctCompact(selfMember.quotaSharePct) })} · ${t('team.redline.teamShareMeta', { pct: Number(selfMember.sharePct || 0).toFixed(0) })}`
+            t('team.redline.overBadge', { over: Number(selfMember.overRedlinePct || 0).toFixed(1) })
+          );
+        } else if (selfLimit > 0) {
+          const remPct = Math.max(0, selfLimit - selfUsed);
+          patchText(
+            kpiMySub,
+            `${t('team.redline.remainMeta', { pct: remPct.toFixed(1) })} · ${t('team.redline.limitMeta', { limit: fmtPctCompact(selfLimit) })}`
           );
         } else {
           patchText(
@@ -359,6 +389,7 @@ export const TeamView = defineComponent({
         patchText(kpiMyLabel, t('team.kpi.myShare'));
         patchText(kpiMyVal, selfMember ? `${Number(selfMember.sharePct || 0).toFixed(1)}%` : '—');
         patchText(kpiMySub, selfMember ? fmtUsdCompact(selfMember.weightedCostUsd) : '');
+        patchClasses(kpiMySub, { 'team-redline-note': false });
       }
 
       const onlineCount = members.filter((m) => m.online).length;
@@ -381,6 +412,7 @@ export const TeamView = defineComponent({
 
       // Member rows
       memberListEl.innerHTML = '';
+      const scaleMax = isCycleMode ? computeAdaptiveScaleMax(members) : 100;
       if (members.length === 0) {
         memberListEl.appendChild(h('div', { className: 'team-empty-box', text: t('team.empty') }));
       } else {
@@ -410,7 +442,9 @@ export const TeamView = defineComponent({
             metaLeftParts.push(lastSeenLabel);
           }
 
-          const barFillPct = hasWeeklyPct ? Math.min(100, Math.max(0, wkPct)) : Math.min(100, pct);
+          const barFillPct = hasWeeklyPct
+            ? Math.min(100, Math.max(0, (wkPct / scaleMax) * 100))
+            : Math.min(100, pct);
           const barFillColor = isOver ? 'var(--metric-danger)' : color;
           const barChildren = [
             h('div', {
@@ -419,10 +453,11 @@ export const TeamView = defineComponent({
             }),
           ];
           if (hasWeeklyPct && limitPct > 0) {
+            const redlineLeftPct = Math.min(100, Math.max(0, (limitPct / scaleMax) * 100));
             barChildren.push(
               h('span', {
                 className: 'team-member-bar-redline',
-                style: `left:${Math.min(100, limitPct)}%;`,
+                style: `left:${redlineLeftPct}%;`,
                 title: t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) }),
               })
             );
@@ -442,10 +477,12 @@ export const TeamView = defineComponent({
               ? `${t('team.estSplit')}: ${fmtUsdCompact(m.estimatedSplitUsd)}`
               : `1x ${fmtUsdCompact(m.baseCostUsd)}`;
           if (hasWeeklyPct) {
-            metaRightText =
-              limitPct > 0
-                ? `${t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) })} · ${t('team.redline.teamShareMeta', { pct: pct.toFixed(1) })}`
-                : t('team.redline.teamShareMeta', { pct: pct.toFixed(1) });
+            if (limitPct > 0) {
+              const remPct = Math.max(0, limitPct - wkPct);
+              metaRightText = `${t('team.redline.remainMeta', { pct: remPct.toFixed(1) })} · ${t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) })}`;
+            } else {
+              metaRightText = t('team.redline.teamShareMeta', { pct: pct.toFixed(1) });
+            }
           }
 
           const metaRightEl = hasWeeklyPct && isOver

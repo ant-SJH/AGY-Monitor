@@ -64,7 +64,7 @@ export async function dispatchForkBridgeApiRequest(action, data, buildTelemetryP
     case 'cloud_team_stats': {
       const requestedRange = data?.range || 'cycle';
       if (requestedRange === 'cycle') {
-        await syncTeamQuotaSnapshotReadOnly().catch(() => {});
+        await syncTeamQuotaSnapshotReadOnly({ force: Boolean(data?.force) }).catch(() => {});
       }
       const out = await fetchCloudTeamStats({
         range: requestedRange,

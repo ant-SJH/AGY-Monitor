@@ -1313,10 +1313,12 @@ const FORK_I18N_MESSAGES_ZH_CN = Object.freeze({
 'team.cycle.expired': '周期已重置',
 'team.cycle.manualReset': '已手动重置',
 'team.cycle.midReset': '已提前重置',
+'team.cycle.unallocatedHint': '未分配 {pct}%',
 'team.redline.alertTitle': '超红线提醒',
 'team.redline.alertLine': '{name} 已用周额度 {used}%（红线 {limit}%，超 +{over}%）',
 'team.redline.overBadge': '超红线 +{over}%',
 'team.redline.nearBadge': '临近红线',
+'team.redline.remainMeta': '余 {pct}%',
 'team.redline.limitMeta': '红线 {limit}%',
 'team.redline.teamShareMeta': '队内 {pct}%',
 'team.redline.weeklyShareTitle': '占全队周额度 {used}%（红线 {limit}%）',
@@ -1409,10 +1411,12 @@ const FORK_I18N_MESSAGES_EN_US = Object.freeze({
 'team.cycle.expired': 'Cycle reset',
 'team.cycle.manualReset': 'Manual reset',
 'team.cycle.midReset': 'Early reset',
+'team.cycle.unallocatedHint': '{pct}% unallocated',
 'team.redline.alertTitle': 'Quota Redline Exceeded',
 'team.redline.alertLine': '{name} used {used}% of weekly quota (limit {limit}%, +{over}%)',
 'team.redline.overBadge': 'Over +{over}%',
 'team.redline.nearBadge': 'Near limit',
+'team.redline.remainMeta': '{pct}% left',
 'team.redline.limitMeta': 'Limit {limit}%',
 'team.redline.teamShareMeta': 'Team {pct}%',
 'team.redline.weeklyShareTitle': '{used}% of team weekly quota (limit {limit}%)',
@@ -23428,6 +23432,20 @@ if (days > 0) return `${days}d ${hours}h`;
 if (hours > 0) return `${hours}h ${mins}m`;
 return `${mins}m`;
 }
+function computeAdaptiveScaleMax(members) {
+let maxVal = 0;
+for (const m of members || []) {
+const lim = Number(m.quotaSharePct || 0);
+const used =
+m.weeklyQuotaUsedPct !== null && m.weeklyQuotaUsedPct !== undefined
+? Number(m.weeklyQuotaUsedPct)
+: 0;
+if (lim > maxVal) maxVal = lim;
+if (used > maxVal) maxVal = used;
+}
+if (maxVal <= 0) return 100;
+return Math.min(100, Math.max(50, Math.ceil(maxVal / 10) * 10 + 10));
+}
 function fmtUsdCompact(v) {
 const n = Number(v || 0);
 if (!Number.isFinite(n) || n <= 0) return '$0.00';
@@ -23669,6 +23687,11 @@ rightParts.push(t('team.cycle.manualReset'));
 } else if (qc.midCycleResetAtMs > 0) {
 rightParts.push(t('team.cycle.midReset'));
 }
+if (Number(qc.unallocatedSharePct || 0) > 0) {
+rightParts.push(
+t('team.cycle.unallocatedHint', { pct: fmtPctCompact(qc.unallocatedSharePct) })
+);
+}
 cycleStripEl.appendChild(h('div', { className: 'team-cycle-left' }, leftNodes));
 if (rightParts.length > 0) {
 cycleStripEl.appendChild(
@@ -23686,12 +23709,22 @@ patchText(kpiTokSub, t('team.callsCount', { n: Number(totals.calls || 0) }));
 const useWeeklySelfKpi =
 isCycleMode && selfMember && selfMember.weeklyQuotaUsedPct !== null && selfMember.weeklyQuotaUsedPct !== undefined;
 if (useWeeklySelfKpi) {
+const selfOver = selfMember.redlineStatus === 'over';
+const selfLimit = Number(selfMember.quotaSharePct || 0);
+const selfUsed = Number(selfMember.weeklyQuotaUsedPct || 0);
 patchText(kpiMyLabel, t('team.kpi.myWeeklyQuota'));
-patchText(kpiMyVal, `${Number(selfMember.weeklyQuotaUsedPct).toFixed(1)}%`);
-if (Number(selfMember.quotaSharePct || 0) > 0) {
+patchText(kpiMyVal, `${selfUsed.toFixed(1)}%`);
+patchClasses(kpiMySub, { 'team-redline-note': selfOver });
+if (selfOver) {
 patchText(
 kpiMySub,
-`${t('team.redline.limitMeta', { limit: fmtPctCompact(selfMember.quotaSharePct) })} · ${t('team.redline.teamShareMeta', { pct: Number(selfMember.sharePct || 0).toFixed(0) })}`
+t('team.redline.overBadge', { over: Number(selfMember.overRedlinePct || 0).toFixed(1) })
+);
+} else if (selfLimit > 0) {
+const remPct = Math.max(0, selfLimit - selfUsed);
+patchText(
+kpiMySub,
+`${t('team.redline.remainMeta', { pct: remPct.toFixed(1) })} · ${t('team.redline.limitMeta', { limit: fmtPctCompact(selfLimit) })}`
 );
 } else {
 patchText(
@@ -23703,6 +23736,7 @@ t('team.redline.teamShareMeta', { pct: Number(selfMember.sharePct || 0).toFixed(
 patchText(kpiMyLabel, t('team.kpi.myShare'));
 patchText(kpiMyVal, selfMember ? `${Number(selfMember.sharePct || 0).toFixed(1)}%` : '—');
 patchText(kpiMySub, selfMember ? fmtUsdCompact(selfMember.weightedCostUsd) : '');
+patchClasses(kpiMySub, { 'team-redline-note': false });
 }
 const onlineCount = members.filter((m) => m.online).length;
 patchText(membersMetaEl, t('team.onlineMeta', { online: onlineCount, total: members.length }));
@@ -23720,6 +23754,7 @@ title: `${m.nickname}: ${pct.toFixed(1)}% (${fmtUsdCompact(m.weightedCostUsd)})`
 );
 });
 memberListEl.innerHTML = '';
+const scaleMax = isCycleMode ? computeAdaptiveScaleMax(members) : 100;
 if (members.length === 0) {
 memberListEl.appendChild(h('div', { className: 'team-empty-box', text: t('team.empty') }));
 } else {
@@ -23748,7 +23783,9 @@ t('team.callsCount', { n: Number(m.calls || 0) }),
 if (!isOnline) {
 metaLeftParts.push(lastSeenLabel);
 }
-const barFillPct = hasWeeklyPct ? Math.min(100, Math.max(0, wkPct)) : Math.min(100, pct);
+const barFillPct = hasWeeklyPct
+? Math.min(100, Math.max(0, (wkPct / scaleMax) * 100))
+: Math.min(100, pct);
 const barFillColor = isOver ? 'var(--metric-danger)' : color;
 const barChildren = [
 h('div', {
@@ -23757,10 +23794,11 @@ style: `width:${barFillPct}%;background:${barFillColor};`,
 }),
 ];
 if (hasWeeklyPct && limitPct > 0) {
+const redlineLeftPct = Math.min(100, Math.max(0, (limitPct / scaleMax) * 100));
 barChildren.push(
 h('span', {
 className: 'team-member-bar-redline',
-style: `left:${Math.min(100, limitPct)}%;`,
+style: `left:${redlineLeftPct}%;`,
 title: t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) }),
 })
 );
@@ -23778,10 +23816,12 @@ m.estimatedSplitUsd > 0
 ? `${t('team.estSplit')}: ${fmtUsdCompact(m.estimatedSplitUsd)}`
 : `1x ${fmtUsdCompact(m.baseCostUsd)}`;
 if (hasWeeklyPct) {
-metaRightText =
-limitPct > 0
-? `${t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) })} · ${t('team.redline.teamShareMeta', { pct: pct.toFixed(1) })}`
-: t('team.redline.teamShareMeta', { pct: pct.toFixed(1) });
+if (limitPct > 0) {
+const remPct = Math.max(0, limitPct - wkPct);
+metaRightText = `${t('team.redline.remainMeta', { pct: remPct.toFixed(1) })} · ${t('team.redline.limitMeta', { limit: fmtPctCompact(limitPct) })}`;
+} else {
+metaRightText = t('team.redline.teamShareMeta', { pct: pct.toFixed(1) });
+}
 }
 const metaRightEl = hasWeeklyPct && isOver
 ? h('span', { className: 'team-member-meta-right' }, [

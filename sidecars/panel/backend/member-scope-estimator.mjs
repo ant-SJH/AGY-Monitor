@@ -1188,11 +1188,11 @@ export async function getCurrentAccountScopeSummary({
  * 轻量只读同步：在打开「车队」标签页查看本周期时，用 LS 本地缓存（forceRefresh: false，不增加 Google 风控请求）
  * 将当前登录账号的 5H / 周额度快照同步至云端 `team_quota_windows`，确保红线百分比实时准确。
  */
-export async function syncTeamQuotaSnapshotReadOnly({ nowMs = Date.now() } = {}) {
+export async function syncTeamQuotaSnapshotReadOnly({ force = false, nowMs = Date.now() } = {}) {
   if (lsRuntimeEndpoint?.addr === 'test.invalid' || customScopeStateFile) {
     return { ok: false, skipped: true };
   }
-  if (!runtimeAccountSnapshot.emailRaw || nowMs - runtimeAccountSnapshot.observedAtMs >= 15_000) {
+  if (force || !runtimeAccountSnapshot.emailRaw || nowMs - runtimeAccountSnapshot.observedAtMs >= 15_000) {
     try {
       const data = await callLsRpc('GetUserStatus', {}, 2500);
       if (data?.userStatus) observeCurrentAccountUserStatus(data.userStatus);
@@ -1210,6 +1210,7 @@ export async function syncTeamQuotaSnapshotReadOnly({ nowMs = Date.now() } = {})
     cachedWkResetMs > 0 && nowMs >= cachedWkResetMs + RESET_EXPIRY_GRACE_MS && lastForceAtMs < cachedWkResetMs;
   const shouldForce = resetJustPassed;
   if (
+    force ||
     shouldForce ||
     !runtimeQuotaSummarySnapshot.observedAtMs ||
     nowMs - runtimeQuotaSummarySnapshot.observedAtMs >= QUOTA_LOCAL_CACHE_TTL_MS
@@ -1251,6 +1252,6 @@ export async function syncTeamQuotaSnapshotReadOnly({ nowMs = Date.now() } = {})
   return fetchCloudTeamQuotaEstimate({
     emailRaw: runtimeAccountSnapshot.emailRaw,
     windows,
-    force: false,
+    force: Boolean(force),
   }).catch(() => ({ ok: false }));
 }

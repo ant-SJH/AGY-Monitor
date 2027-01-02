@@ -5924,7 +5924,7 @@ html[data-standalone="true"] .app-shell {
 }
 
 .cons-acct-pct-text.is-danger {
-  color: var(--metric-bad);
+  color: var(--metric-danger);
 }
 
 .cons-acct-bar-fill {
@@ -5942,7 +5942,7 @@ html[data-standalone="true"] .app-shell {
 }
 
 .cons-acct-bar-fill.is-danger {
-  background: var(--metric-bad);
+  background: var(--metric-danger);
 }
 
 .cons-quota-foot {
