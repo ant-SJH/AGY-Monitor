@@ -18,7 +18,10 @@ import { getEndpointCacheStore } from './endpoint-registry.mjs';
 import { callLsRpc } from './ls-rpc.mjs';
 import { computeStepCost, createStepModelResolver, resolveStepPricing } from './model-pricing.mjs';
 import { aggregateSelectedWindowUsage } from './usage-aggregator.mjs';
-import { fetchCloudTeamQuotaEstimate } from './cloud-team-sync.mjs';
+import {
+  fetchCloudTeamQuotaEstimate,
+  registerBackgroundQuotaSyncHandler,
+} from './cloud-team-sync.mjs';
 
 const ACCOUNT_SCOPE_STATE_FILE = join(DATA_DIR, 'current_account_scope.json');
 const CLOUD_TEAM_STATE_PATH = join(DATA_DIR, 'cloud_team_state.json');
@@ -1188,7 +1191,9 @@ export async function getCurrentAccountScopeSummary({
  * 轻量只读同步：在打开「车队」标签页查看本周期时，用 LS 本地缓存（forceRefresh: false，不增加 Google 风控请求）
  * 将当前登录账号的 5H / 周额度快照同步至云端 `team_quota_windows`，确保红线百分比实时准确。
  */
-export async function syncTeamQuotaSnapshotReadOnly({ force = false, nowMs = Date.now() } = {}) {
+const BACKGROUND_FORCE_QUOTA_INTERVAL_MS = 15 * 60_000;
+
+export async function syncTeamQuotaSnapshotReadOnly({ force = false, background = false, nowMs = Date.now() } = {}) {
   if (lsRuntimeEndpoint?.addr === 'test.invalid' || customScopeStateFile) {
     return { ok: false, skipped: true };
   }
@@ -1203,12 +1208,17 @@ export async function syncTeamQuotaSnapshotReadOnly({ force = false, nowMs = Dat
   if (!runtimeAccountSnapshot.emailRaw) {
     return { ok: false, skipped: true };
   }
+  const cached5hResetMs = Number(runtimeQuotaSummarySnapshot.fiveHour?.resetTimeMs || 0);
   const cachedWkResetMs = Number(runtimeQuotaSummarySnapshot.weekly?.resetTimeMs || 0);
   const lastForceAtMs =
     runtimeQuotaSummarySnapshot.lastForceRefreshAtMs || runtimeQuotaSummarySnapshot.observedAtMs || 0;
   const resetJustPassed =
-    cachedWkResetMs > 0 && nowMs >= cachedWkResetMs + RESET_EXPIRY_GRACE_MS && lastForceAtMs < cachedWkResetMs;
-  const shouldForce = resetJustPassed;
+    (cached5hResetMs > 0 && nowMs >= cached5hResetMs + RESET_EXPIRY_GRACE_MS && lastForceAtMs < cached5hResetMs) ||
+    (cachedWkResetMs > 0 && nowMs >= cachedWkResetMs + RESET_EXPIRY_GRACE_MS && lastForceAtMs < cachedWkResetMs);
+  const bgForceDue =
+    background &&
+    (!lastForceAtMs || nowMs - lastForceAtMs >= BACKGROUND_FORCE_QUOTA_INTERVAL_MS);
+  const shouldForce = resetJustPassed || bgForceDue;
   if (
     force ||
     shouldForce ||
@@ -1252,6 +1262,8 @@ export async function syncTeamQuotaSnapshotReadOnly({ force = false, nowMs = Dat
   return fetchCloudTeamQuotaEstimate({
     emailRaw: runtimeAccountSnapshot.emailRaw,
     windows,
-    force: Boolean(force),
+    force: Boolean(force || shouldForce),
   }).catch(() => ({ ok: false }));
 }
+
+registerBackgroundQuotaSyncHandler(syncTeamQuotaSnapshotReadOnly);

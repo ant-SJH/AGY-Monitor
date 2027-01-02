@@ -1218,6 +1218,16 @@ export async function syncCloudTeamNow({
 
       teamStatsCache = { key: '', fetchedAtMs: 0, payload: null };
 
+      // Keep cloud team_quota_windows (5h & weekly) fresh during background 5-minute syncs
+      // so Google quota resets are detected and archived automatically even without opening the panel.
+      if (
+        emailMatched === 1 &&
+        fetchFn === proxyAwareFetch &&
+        typeof backgroundQuotaSyncHandler === 'function'
+      ) {
+        await backgroundQuotaSyncHandler({ force: Boolean(force), background: !force }).catch(() => {});
+      }
+
       return {
         ok: true,
         uploaded: uploadedTotalThisRun,
@@ -1369,6 +1379,12 @@ export async function fetchCloudTeamQuotaEstimate({
     }
     return { ok: false, matched: true, error: err?.message || 'network_error' };
   }
+}
+
+let backgroundQuotaSyncHandler = null;
+
+export function registerBackgroundQuotaSyncHandler(fn) {
+  backgroundQuotaSyncHandler = typeof fn === 'function' ? fn : null;
 }
 
 /**
